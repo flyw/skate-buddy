@@ -1,0 +1,156 @@
+import { Check, ChevronRight, Flame, MapPin } from 'lucide-react';
+import { useSkatingStore } from '../../store/useSkatingStore';
+import { DualCoachCard } from './DualCoachCard';
+
+export function StepPrep() {
+  const {
+    state,
+    t,
+    safetyItems,
+    l1GearChecks,
+    coaching,
+    currentLesson,
+    toggleSafety,
+    checkAllSafety,
+    toggleL1Gear,
+    closeSession,
+    setActiveTab,
+  } = useSkatingStore();
+
+  const allSafetyChecked = state.safetyChecks.length === safetyItems.length;
+
+  return (
+    <div className="space-y-5 animate-pop">
+      {/* Dual-Role Coach Guidance */}
+      <DualCoachCard title={t.prep.coachTitle} script={coaching.PREP_COACHING} />
+
+      {/* Venue Banner */}
+      <section className="app-card p-4 flex items-center gap-3">
+        <div className="w-10 h-10 rounded-2xl bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
+          <MapPin className="w-5 h-5" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-[11px] font-bold text-slate-400">{t.prep.venueLabel}</div>
+          <div className="text-sm font-extrabold text-slate-900 truncate">
+            {currentLesson.venue}
+          </div>
+        </div>
+      </section>
+
+      {/* iOS Grouped Safety Checklist */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+            {t.prep.safetyTitle} ({state.safetyChecks.length}/{safetyItems.length})
+          </h3>
+          {!allSafetyChecked && (
+            <button
+              type="button"
+              onClick={checkAllSafety}
+              className="text-xs font-bold text-indigo-600 active:opacity-70"
+            >
+              {t.prep.checkAll}
+            </button>
+          )}
+        </div>
+
+        <div className="app-card divide-y divide-slate-100 overflow-hidden">
+          {safetyItems.map((item) => {
+            const checked = state.safetyChecks.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => toggleSafety(item.id)}
+                className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left active:bg-slate-50 transition"
+              >
+                <span
+                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition ${
+                    checked
+                      ? 'bg-emerald-500 text-white'
+                      : 'border-2 border-slate-300 text-transparent'
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div
+                    className={`text-sm font-bold ${
+                      checked ? 'text-slate-400 line-through' : 'text-slate-900'
+                    }`}
+                  >
+                    {item.label}
+                  </div>
+                  <div className="text-xs text-slate-500 mt-0.5">{item.desc}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Lesson 1 Exclusive: 3-point Hardcore Gear Check */}
+      {currentLesson.id === 1 && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <h3 className="text-xs font-bold text-amber-700 uppercase tracking-wider">
+              {t.prep.l1GearTitle} ({state.l1GearChecks.length}/{l1GearChecks.length})
+            </h3>
+          </div>
+          <div className="app-card divide-y divide-slate-100 overflow-hidden">
+            {l1GearChecks.map((item) => {
+              const checked = state.l1GearChecks.includes(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => toggleL1Gear(item.id)}
+                  className="w-full flex items-start gap-3.5 px-4 py-3.5 text-left active:bg-slate-50 transition"
+                >
+                  <span
+                    className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition ${
+                      checked
+                        ? 'bg-emerald-500 text-white'
+                        : 'border-2 border-amber-400 text-transparent'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                  </span>
+                  <div>
+                    <div
+                      className={`text-sm font-bold ${
+                        checked ? 'text-slate-400 line-through' : 'text-slate-900'
+                      }`}
+                    >
+                      {item.title}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">{item.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Warmup Video Shortcut */}
+      <button
+        type="button"
+        onClick={() => {
+          closeSession();
+          setActiveTab('toolkit');
+        }}
+        className="w-full app-card p-4 flex items-center gap-3.5 text-left active:scale-[0.98] transition"
+      >
+        <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <Flame className="w-5 h-5" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-extrabold text-slate-900">{t.prep.warmupVideoTitle}</div>
+          <div className="text-xs text-slate-500 mt-0.5">{t.prep.warmupVideoSub}</div>
+        </div>
+        <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+      </button>
+    </div>
+  );
+}

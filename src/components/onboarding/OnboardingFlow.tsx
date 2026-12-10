@@ -1,0 +1,205 @@
+import { useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Compass,
+  Globe,
+  KeyRound,
+  ShieldAlert,
+  Sparkles,
+} from 'lucide-react';
+import { useSkatingStore } from '../../store/useSkatingStore';
+import { AiStudioBindPanel } from '../settings/AiStudioBindPanel';
+
+export function OnboardingFlow() {
+  const { locale, toggleLocale, t, completeOnboarding, geminiStatus } = useSkatingStore();
+  const [step, setStep] = useState(0);
+  const [selectedStart, setSelectedStart] = useState(1);
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-center bg-[#F2F2F7]">
+      <div className="w-full max-w-[440px] min-h-screen bg-gradient-to-b from-indigo-50 via-white to-cyan-50 flex flex-col justify-between p-5 pt-safe pb-safe overflow-y-auto shadow-2xl">
+        {/* Top Progress Bar + Language Switcher */}
+        <div className="flex items-center justify-between pt-2">
+          <div className="flex items-center gap-1.5">
+            {[0, 1, 2, 3].map((i) => (
+              <span
+                key={i}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  i === step ? 'w-7 bg-indigo-600' : 'w-2 bg-slate-300'
+                }`}
+              />
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLocale}
+              className="px-2.5 py-1 rounded-full bg-white shadow-xs text-[11px] font-extrabold text-slate-700 inline-flex items-center gap-1 active:scale-95 transition"
+            >
+              <Globe className="w-3 h-3 text-indigo-600" />
+              <span>{locale === 'en' ? '中文' : 'EN'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => completeOnboarding(1)}
+              className="px-2.5 py-1 rounded-full text-xs font-bold text-slate-500 active:opacity-70 transition"
+            >
+              {t.onboarding.skip}
+            </button>
+          </div>
+        </div>
+
+        {/* Center Content */}
+        <div className="my-auto py-5">
+          {step === 0 && (
+            <div className="space-y-6 animate-pop">
+              <div className="w-16 h-16 rounded-[20px] bg-gradient-to-br from-indigo-600 via-cyan-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/25">
+                <Sparkles className="w-8 h-8" />
+              </div>
+              <div className="space-y-2">
+                <span className="inline-block px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold">
+                  {t.onboarding.s0Badge}
+                </span>
+                <h1 className="text-[28px] font-extrabold text-slate-900 leading-tight tracking-tight">
+                  {t.onboarding.s0Title1}
+                  <br />
+                  {t.onboarding.s0Title2}
+                </h1>
+                <p className="text-sm text-slate-600 leading-relaxed">{t.onboarding.s0Desc}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {t.onboarding.weeks.map((item) => (
+                  <div key={item.week} className="app-card p-3.5">
+                    <div className="text-xs font-extrabold text-indigo-600">{item.week}</div>
+                    <div className="text-xs font-bold text-slate-800 mt-1">{item.text}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {step === 1 && (
+            <div className="space-y-5 animate-pop">
+              <div className="w-16 h-16 rounded-[20px] bg-gradient-to-br from-amber-500 to-rose-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/25">
+                <ShieldAlert className="w-8 h-8" />
+              </div>
+              <div className="space-y-1.5">
+                <span className="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+                  {t.onboarding.s1Badge}
+                </span>
+                <h2 className="text-2xl font-extrabold text-slate-900">{t.onboarding.s1Title}</h2>
+              </div>
+              <div className="app-card divide-y divide-slate-100 overflow-hidden">
+                {t.onboarding.rules.map((rule) => (
+                  <div key={rule.title} className="p-4">
+                    <div className="text-sm font-extrabold text-slate-900">{rule.title}</div>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">{rule.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-4 animate-pop">
+              <div className="w-16 h-16 rounded-[20px] bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-lg shadow-indigo-500/25">
+                <KeyRound className="w-8 h-8" />
+              </div>
+              <div className="space-y-1">
+                <span className="inline-block px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold">
+                  {t.onboarding.s2Badge}
+                </span>
+                <h2 className="text-2xl font-extrabold text-slate-900">{t.onboarding.s2Title}</h2>
+                <p className="text-xs text-slate-500 leading-relaxed">{t.onboarding.s2Desc}</p>
+              </div>
+              <AiStudioBindPanel onBound={() => setStep(3)} />
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-5 animate-pop">
+              <div className="w-16 h-16 rounded-[20px] bg-gradient-to-br from-cyan-500 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-cyan-500/25">
+                <Compass className="w-8 h-8" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-2xl font-extrabold text-slate-900">{t.onboarding.s3Title}</h2>
+                <p className="text-xs text-slate-500">{t.onboarding.s3Sub}</p>
+              </div>
+              <div className="space-y-2.5">
+                {t.onboarding.levels.map((lv) => {
+                  const active = selectedStart === lv.lessonId;
+                  return (
+                    <button
+                      key={lv.lessonId}
+                      type="button"
+                      onClick={() => setSelectedStart(lv.lessonId)}
+                      className={`w-full text-left p-4 rounded-[20px] transition active:scale-[0.98] ${
+                        active
+                          ? 'bg-indigo-50 ring-2 ring-indigo-600 shadow-xs'
+                          : 'bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            active ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {lv.badge}
+                        </span>
+                        {active && <CheckCircle2 className="w-5 h-5 text-indigo-600 shrink-0" />}
+                      </div>
+                      <div className="text-sm font-extrabold text-slate-900 mt-2">{lv.title}</div>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">{lv.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom CTA */}
+        <div className="pb-2 flex items-center gap-2.5">
+          {step > 0 && (
+            <button
+              type="button"
+              onClick={() => setStep((s) => s - 1)}
+              className="h-13 px-5 rounded-2xl bg-white text-slate-700 font-bold text-sm shadow-xs active:scale-95 transition"
+            >
+              {t.onboarding.back}
+            </button>
+          )}
+          {step < 3 ? (
+            <button
+              type="button"
+              onClick={() => setStep((s) => s + 1)}
+              className="flex-1 h-13 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-white font-extrabold text-base shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 active:scale-[0.97] transition"
+            >
+              <span>
+                {step === 2 && geminiStatus !== 'connected'
+                  ? t.onboarding.skipBind
+                  : t.onboarding.next}
+              </span>
+              <ArrowRight className="w-5 h-5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => completeOnboarding(selectedStart)}
+              className="flex-1 h-13 rounded-2xl bg-gradient-to-r from-indigo-600 to-emerald-500 text-white font-extrabold text-base shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 active:scale-[0.97] transition"
+            >
+              <span>
+                {locale === 'en'
+                  ? `${t.onboarding.enterLesson} ${selectedStart}`
+                  : `${t.onboarding.enterLesson} ${selectedStart} 课`}
+              </span>
+              <ArrowRight className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
