@@ -1,55 +1,108 @@
-import { useState } from 'react';
-import { Check, ExternalLink, Play, RotateCcw, WifiOff } from 'lucide-react';
-import { useSkatingStore } from '../../store/useSkatingStore';
+import { useEffect, useState } from 'react';
+import { ExternalLink, Pause, Play, RotateCcw, Shield, Timer, WifiOff } from 'lucide-react';
+import {
+  getOfflineStretchCards,
+  getOfflineWarmupCards,
+  getToolkitGuides,
+} from '../../data/offlineGuides';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useProgressStore } from '../../store/ProgressContext';
+import { useTimerStore } from '../../store/TimerContext';
 import { triggerHaptic } from '../../utils/audio';
 
 export function PrepToolkitView() {
-  const {
-    state,
-    t,
-    safetyItems,
-    warmupVideos,
-    toggleSafety,
-    checkAllSafety,
-    resetSafety,
-    startTimerPhase,
-  } = useSkatingStore();
-  const [videoMode, setVideoMode] = useState<'warmup' | 'stretch'>('warmup');
-  const [isOnline] = useState(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
+  const { locale, t, warmupVideos } = useProgressStore();
+  const { startTimerPhase } = useTimerStore();
+  const isOnline = useOnlineStatus();
 
-  const activeVid = warmupVideos[videoMode];
-  const allChecked = state.safetyChecks.length === safetyItems.length;
+  const [guideMode, setGuideMode] = useState<'warmup' | 'stretch'>('warmup');
+  const [swSeconds, setSwSeconds] = useState(0);
+  const [swRunning, setSwRunning] = useState(false);
+
+  useEffect(() => {
+    if (!swRunning) return;
+    const id = window.setInterval(() => {
+      setSwSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [swRunning]);
+
+  const swMins = String(Math.floor(swSeconds / 60)).padStart(2, '0');
+  const swSecs = String(swSeconds % 60).padStart(2, '0');
+
+  const activeVid = warmupVideos[guideMode];
+  const moveCards =
+    guideMode === 'warmup' ? getOfflineWarmupCards(locale) : getOfflineStretchCards(locale);
+  const guides = getToolkitGuides(locale);
 
   return (
     <div className="space-y-5 animate-pop">
-      <div className="flex items-end justify-between pt-2 px-1">
-        <div>
-          <div className="text-xs font-semibold text-slate-500">{t.toolkit.sub}</div>
-          <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-slate-900">
-            {t.toolkit.title}
-          </h1>
+      <div className="pt-2 px-1">
+        <div className="text-xs font-semibold text-slate-600">
+          {locale === 'en'
+            ? 'Outdoor Stopwatch · Gear Fit · Safety Guides'
+            : '户外实用工具箱 · 秒表 · 护具指南 · 急救速查'}
         </div>
-        <span
-          className={`px-3 py-1 rounded-full text-xs font-extrabold ${
-            allChecked ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
-          }`}
-        >
-          {state.safetyChecks.length}/{safetyItems.length}
-        </span>
+        <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-slate-900">
+          {t.toolkit.title}
+        </h1>
       </div>
 
+      {/* Free Outdoor Stopwatch */}
+      <section className="app-card p-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+            <Timer className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-xs font-bold text-slate-500">
+              {locale === 'en' ? 'Free Stopwatch' : '自由计时秒表'}
+            </div>
+            <div className="text-2xl font-extrabold text-slate-900 tabular-nums">
+              {swMins}:{swSecs}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(10);
+              setSwRunning((r) => !r);
+            }}
+            className={`h-9 px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 active:scale-95 transition ${
+              swRunning ? 'bg-amber-500 text-white' : 'bg-slate-900 text-white'
+            }`}
+          >
+            {swRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+            <span>{swRunning ? t.learn.pause : locale === 'en' ? 'Start' : '开始'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(8);
+              setSwRunning(false);
+              setSwSeconds(0);
+            }}
+            className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center active:scale-95"
+            aria-label={t.toolkit.reset}
+          >
+            <RotateCcw className="w-4 h-4" />
+          </button>
+        </div>
+      </section>
+
+      {/* Warmup & Stretch Offline Cards + Video */}
       <section className="rounded-[24px] bg-slate-900 text-white p-4 shadow-[0_10px_28px_rgba(15,23,42,0.16)] space-y-3">
         <div className="grid grid-cols-2 p-1 rounded-xl bg-white/10">
           <button
             type="button"
             onClick={() => {
               triggerHaptic(8);
-              setVideoMode('warmup');
+              setGuideMode('warmup');
             }}
             className={`py-1.5 rounded-lg text-xs font-bold transition ${
-              videoMode === 'warmup' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-300'
+              guideMode === 'warmup' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-300'
             }`}
           >
             {warmupVideos.warmup.tab}
@@ -58,10 +111,10 @@ export function PrepToolkitView() {
             type="button"
             onClick={() => {
               triggerHaptic(8);
-              setVideoMode('stretch');
+              setGuideMode('stretch');
             }}
             className={`py-1.5 rounded-lg text-xs font-bold transition ${
-              videoMode === 'stretch' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-300'
+              guideMode === 'stretch' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-300'
             }`}
           >
             {warmupVideos.stretch.tab}
@@ -80,10 +133,10 @@ export function PrepToolkitView() {
             />
           </div>
         ) : (
-          <div className="p-6 rounded-2xl bg-white/5 text-center space-y-2">
-            <WifiOff className="w-7 h-7 text-slate-400 mx-auto" />
-            <div className="text-sm font-bold text-white">{t.learn.offlineTitle}</div>
-            <p className="text-xs text-slate-400">{t.toolkit.offlineDesc}</p>
+          <div className="p-4 rounded-2xl bg-white/5 text-center space-y-1.5">
+            <WifiOff className="w-6 h-6 text-slate-400 mx-auto" />
+            <div className="text-xs font-bold text-white">{t.learn.offlineTitle}</div>
+            <p className="text-xs text-slate-300">{t.toolkit.offlineDesc}</p>
           </div>
         )}
 
@@ -92,7 +145,7 @@ export function PrepToolkitView() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => startTimerPhase(videoMode === 'warmup' ? 'warmup' : 'cooldown')}
+              onClick={() => startTimerPhase(guideMode === 'warmup' ? 'warmup' : 'cooldown')}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-400 text-slate-950 font-extrabold active:scale-95 transition"
             >
               <Play className="w-3 h-3 fill-current" />
@@ -109,67 +162,41 @@ export function PrepToolkitView() {
             </a>
           </div>
         </div>
+
+        {/* Always-available offline step cards */}
+        <div className="space-y-2 pt-1">
+          {moveCards.map((c) => (
+            <div key={c.id} className="p-3 rounded-xl bg-white/8 space-y-0.5">
+              <div className="flex items-center justify-between text-xs font-bold text-cyan-300">
+                <span>{c.title}</span>
+                <span>{c.duration}</span>
+              </div>
+              <p className="text-xs text-slate-200 leading-relaxed">{c.cue}</p>
+            </div>
+          ))}
+        </div>
       </section>
 
-      <section className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-            {t.toolkit.checklistTitle}
-          </h2>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={resetSafety}
-              className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 active:opacity-70"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>{t.toolkit.reset}</span>
-            </button>
-            {!allChecked && (
-              <button
-                type="button"
-                onClick={checkAllSafety}
-                className="text-xs font-bold text-indigo-600 active:opacity-70"
-              >
-                {t.toolkit.confirmAll}
-              </button>
-            )}
+      {/* Independent Practical Outdoor Guides */}
+      <section className="space-y-3">
+        {guides.map((g) => (
+          <div key={g.id} className="app-card p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-indigo-600 shrink-0" />
+                <h2 className="text-sm font-extrabold text-slate-900">{g.title}</h2>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                {g.badge}
+              </span>
+            </div>
+            <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed list-disc list-inside">
+              {g.items.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
           </div>
-        </div>
-
-        <div className="app-card divide-y divide-slate-100 overflow-hidden">
-          {safetyItems.map((item) => {
-            const checked = state.safetyChecks.includes(item.id);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => toggleSafety(item.id)}
-                className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left active:bg-slate-50 transition"
-              >
-                <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition ${
-                    checked
-                      ? 'bg-emerald-500 text-white'
-                      : 'border-2 border-slate-300 text-transparent'
-                  }`}
-                >
-                  <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                </span>
-                <div>
-                  <div
-                    className={`text-sm font-bold ${
-                      checked ? 'text-slate-400 line-through' : 'text-slate-900'
-                    }`}
-                  >
-                    {item.label}
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5">{item.desc}</div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        ))}
       </section>
     </div>
   );

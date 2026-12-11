@@ -1,8 +1,21 @@
-import { useState } from 'react';
-import { ChevronRight, Compass, Globe, KeyRound, RotateCcw } from 'lucide-react';
-import { useSkatingStore } from '../../store/useSkatingStore';
+import { useRef, useState } from 'react';
+import {
+  Award,
+  ChevronRight,
+  Compass,
+  Download,
+  Globe,
+  KeyRound,
+  RotateCcw,
+  Upload,
+} from 'lucide-react';
+import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
+import { useProgressStore } from '../../store/ProgressContext';
+import { exportProgressJson } from '../../utils/storage';
 import { AiStudioBindPanel } from '../settings/AiStudioBindPanel';
 import { BottomSheet } from '../ui/BottomSheet';
+
+const AVATARS = ['🐧', '🦊', '🐻', '🐰', '🦁', '🚀'];
 
 export function ProfileView() {
   const {
@@ -11,27 +24,53 @@ export function ProfileView() {
     toggleLocale,
     t,
     lessons,
-    geminiStatus,
-    apiKey,
     selectLesson,
     reopenOnboarding,
     resetAllProgress,
-  } = useSkatingStore();
+    updateChildProfile,
+    importProgressState,
+    showToast,
+  } = useProgressStore();
+  const { geminiStatus, apiKey } = useCoachVoiceStore();
+
   const [confirmReset, setConfirmReset] = useState(false);
   const [bindSheetOpen, setBindSheetOpen] = useState(false);
+  const [childName, setChildName] = useState(state.childProfile?.name || '');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const doneCount = state.completedLessons.length;
   const pct = Math.round((doneCount / lessons.length) * 100);
   const notedLessons = lessons.filter((l) => (state.notes[l.id] || '').trim().length > 0);
+  const earnedBadges = state.earnedBadges || [];
 
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference * (1 - pct / 100);
 
+  const handleExportJson = () => {
+    const json = exportProgressJson(state);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `skatebuddy-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(locale === 'en' ? 'Backup JSON exported!' : '训练进度已导出为 JSON！');
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    importProgressState(text);
+    e.target.value = '';
+  };
+
   return (
     <div className="space-y-5 animate-pop">
       <div className="pt-2 px-1">
-        <div className="text-xs font-semibold text-slate-500">{t.profile.sub}</div>
+        <div className="text-xs font-semibold text-slate-600">{t.profile.sub}</div>
         <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-slate-900">
           {t.profile.title}
         </h1>
@@ -72,7 +111,7 @@ export function ProfileView() {
             <div className="text-xl font-extrabold text-slate-900 mt-0.5">
               {t.profile.passedCount} {doneCount} / {lessons.length} {t.profile.lessonsUnit}
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-600 mt-1">
               {doneCount === 12 ? t.profile.graduated : t.profile.keepGoing}
             </p>
           </div>
@@ -86,7 +125,7 @@ export function ProfileView() {
             ).length;
             return (
               <div key={w} className="p-2.5 rounded-2xl bg-slate-50 text-center">
-                <div className="text-[11px] font-bold text-slate-400">
+                <div className="text-[11px] font-bold text-slate-500">
                   {locale === 'en' ? `${t.profile.weekPrefix} ${w}` : `第 ${w} 周`}
                 </div>
                 <div className="text-sm font-extrabold text-slate-900 mt-0.5 tabular-nums">
@@ -98,15 +137,85 @@ export function ProfileView() {
         </div>
       </section>
 
+      {/* Child Profile & Badges Wall */}
+      <section className="app-card p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-extrabold text-slate-900">
+            {locale === 'en' ? 'Skater Profile & Badges' : '宝贝档案与荣誉勋章'}
+          </div>
+          <span className="text-xs font-bold text-amber-600 inline-flex items-center gap-1">
+            <Award className="w-3.5 h-3.5" />
+            <span>
+              {earnedBadges.length}/{lessons.length}
+            </span>
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
+            {AVATARS.map((em) => (
+              <button
+                key={em}
+                type="button"
+                onClick={() =>
+                  updateChildProfile({ name: childName.trim(), avatar: em })
+                }
+                className={`w-8 h-8 rounded-lg text-base flex items-center justify-center transition ${
+                  (state.childProfile?.avatar || '🐧') === em
+                    ? 'bg-indigo-100 ring-2 ring-indigo-500'
+                    : 'bg-slate-50'
+                }`}
+              >
+                {em}
+              </button>
+            ))}
+          </div>
+          <input
+            type="text"
+            value={childName}
+            onChange={(e) => {
+              setChildName(e.target.value);
+              updateChildProfile({
+                name: e.target.value,
+                avatar: state.childProfile?.avatar || '🐧',
+              });
+            }}
+            maxLength={16}
+            placeholder={locale === 'en' ? 'Child nickname' : '宝贝小名'}
+            className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900 outline-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-6 gap-1.5 pt-1">
+          {lessons.map((l) => {
+            const unlocked =
+              earnedBadges.includes(`lesson-${l.id}`) ||
+              state.completedLessons.includes(l.id);
+            return (
+              <div
+                key={l.id}
+                className={`h-9 rounded-xl flex items-center justify-center text-xs font-extrabold ${
+                  unlocked
+                    ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                    : 'bg-slate-100 text-slate-400'
+                }`}
+              >
+                {unlocked ? `⭐${l.id}` : l.id}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Notes Grouped List */}
       <section className="space-y-2">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+          <h2 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
             {t.profile.notesTitle} ({notedLessons.length})
           </h2>
         </div>
         {notedLessons.length === 0 ? (
-          <div className="app-card p-5 text-center text-xs text-slate-400">
+          <div className="app-card p-5 text-center text-xs text-slate-500">
             {t.profile.notesEmpty}
           </div>
         ) : (
@@ -126,7 +235,7 @@ export function ProfileView() {
                     {state.notes[l.id]}
                   </p>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-300 shrink-0 mt-1" />
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
             ))}
           </div>
@@ -135,7 +244,7 @@ export function ProfileView() {
 
       {/* iOS Settings Grouped Actions */}
       <section className="space-y-2">
-        <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">
+        <h2 className="text-xs font-bold text-slate-600 uppercase tracking-wider px-1">
           {t.profile.settingsTitle}
         </h2>
         <div className="app-card divide-y divide-slate-100 overflow-hidden">
@@ -173,7 +282,7 @@ export function ProfileView() {
                     ? 'text-emerald-600'
                     : apiKey
                       ? 'text-amber-600'
-                      : 'text-slate-400'
+                      : 'text-slate-500'
                 }`}
               >
                 {geminiStatus === 'connected'
@@ -182,7 +291,7 @@ export function ProfileView() {
                     ? t.profile.reconnect
                     : t.profile.unbound}
               </span>
-              <ChevronRight className="w-4 h-4 text-slate-300" />
+              <ChevronRight className="w-4 h-4 text-slate-400" />
             </span>
           </button>
 
@@ -197,8 +306,35 @@ export function ProfileView() {
               </span>
               <span>{t.profile.reopenOnboarding}</span>
             </span>
-            <ChevronRight className="w-4 h-4 text-slate-300" />
+            <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
+
+          {/* Export / Import JSON Backup */}
+          <div className="px-4 py-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="flex-1 h-9 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-95"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{locale === 'en' ? 'Export Backup' : '导出进度'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex-1 h-9 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-95"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{locale === 'en' ? 'Import Backup' : '恢复进度'}</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json"
+              onChange={(e) => void handleImportFile(e)}
+              className="hidden"
+            />
+          </div>
 
           {!confirmReset ? (
             <button

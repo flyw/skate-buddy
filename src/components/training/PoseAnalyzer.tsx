@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  CheckCircle2,
+  KeyRound,
   MessageSquareHeart,
   RefreshCw,
   ShieldAlert,
@@ -12,222 +14,71 @@ import {
   DrawingUtils,
   FilesetResolver,
   PoseLandmarker,
-  type NormalizedLandmark,
 } from '@mediapipe/tasks-vision';
-import { useSkatingStore } from '../../store/useSkatingStore';
-import type { Locale } from '../../types/skating';
-import { triggerHaptic } from '../../utils/audio';
-import { coachSpeak } from '../../utils/coachVoice';
+import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
+import { useProgressStore } from '../../store/ProgressContext';
+import type { Locale, StepCheckpoint } from '../../types/skating';
+import { playPassChime, triggerHaptic } from '../../utils/audio';
 import { geminiLive } from '../../utils/geminiLive';
+import {
+  evaluateCheckpoint,
+  evaluateSkatingPose,
+  HoldToPassTracker,
+  PoseAngleSmoother,
+  type MetricResult,
+} from '../../utils/poseEvaluator';
+import { requestWakeLock, releaseWakeLock } from '../../utils/wakeLock';
+import { AiStudioBindPanel } from '../settings/AiStudioBindPanel';
+import { BottomSheet } from '../ui/BottomSheet';
 
-interface MetricResult {
-  label: string;
-  value: string;
-  status: 'good' | 'warn' | 'bad';
-  hint: string;
+interface PoseAnalyzerProps {
+  checkpoints?: StepCheckpoint[];
+  activeCheckpointIdx?: number;
+  onCheckpointPassed?: (checkpoint: StepCheckpoint) => void;
 }
 
-function calcAngleDeg(
-  a: NormalizedLandmark,
-  b: NormalizedLandmark,
-  c: NormalizedLandmark
-): number {
-  const abx = a.x - b.x;
-  const aby = a.y - b.y;
-  const cbx = c.x - b.x;
-  const cby = c.y - b.y;
-  const dot = abx * cbx + aby * cby;
-  const mag = Math.hypot(abx, aby) * Math.hypot(cbx, cby);
-  if (mag < 1e-6) return 180;
-  const cos = Math.max(-1, Math.min(1, dot / mag));
-  return (Math.acos(cos) * 180) / Math.PI;
-}
-
-function evaluateSkatingPose(
-  landmarks: NormalizedLandmark[],
-  locale: Locale
-): {
-  metrics: MetricResult[];
-  summary: string;
-  voiceTip: string | null;
-} {
-  const isEn = locale === 'en';
-  const leftVis =
-    (landmarks[23]?.visibility ?? 0) +
-    (landmarks[25]?.visibility ?? 0) +
-    (landmarks[27]?.visibility ?? 0);
-  const rightVis =
-    (landmarks[24]?.visibility ?? 0) +
-    (landmarks[26]?.visibility ?? 0) +
-    (landmarks[28]?.visibility ?? 0);
-  const useLeft = leftVis >= rightVis;
-
-  const shoulder = landmarks[useLeft ? 11 : 12];
-  const wrist = landmarks[useLeft ? 15 : 16];
-  const hip = landmarks[useLeft ? 23 : 24];
-  const knee = landmarks[useLeft ? 25 : 26];
-  const ankle = landmarks[useLeft ? 27 : 28];
-
-  const minVis = Math.min(
-    shoulder?.visibility ?? 0,
-    hip?.visibility ?? 0,
-    knee?.visibility ?? 0,
-    ankle?.visibility ?? 0
-  );
-
-  if (!shoulder || !hip || !knee || !ankle || minVis < 0.45) {
-    return {
-      metrics: [
-        { label: isEn ? 'Knee Bend' : '膝盖弯曲', value: '--', status: 'warn', hint: isEn ? 'Full body' : '请拍到全身' },
-        { label: isEn ? 'Torso Lean' : '躯干前倾', value: '--', status: 'warn', hint: isEn ? 'Full body' : '请拍到全身' },
-        { label: isEn ? 'Arm Balance' : '双手平衡', value: '--', status: 'warn', hint: isEn ? 'Full body' : '请拍到全身' },
-      ],
-      summary: isEn
-        ? 'Keep full body (helmet to skates) in frame'
-        : '请让宝贝全身（从头盔到轮滑鞋）都在画面中',
-      voiceTip: null,
-    };
-  }
-
-  const kneeAngle = Math.round(calcAngleDeg(hip, knee, ankle));
-  let kneeMetric: MetricResult;
-  if (kneeAngle > 162) {
-    kneeMetric = {
-      label: isEn ? 'Knee Bend' : '膝盖弯曲',
-      value: `${kneeAngle}°`,
-      status: 'bad',
-      hint: isEn ? 'Too straight' : '太直了，请蹲低',
-    };
-  } else if (kneeAngle >= 110) {
-    kneeMetric = {
-      label: isEn ? 'Knee Bend' : '膝盖弯曲',
-      value: `${kneeAngle}°`,
-      status: 'good',
-      hint: isEn ? 'Great low stance' : '低重心达标',
-    };
-  } else {
-    kneeMetric = {
-      label: isEn ? 'Knee Bend' : '膝盖弯曲',
-      value: `${kneeAngle}°`,
-      status: 'warn',
-      hint: isEn ? 'Deep squat' : '蹲得很深，保持平衡',
-    };
-  }
-
-  const dx = Math.abs(shoulder.x - hip.x);
-  const dy = Math.max(0.01, hip.y - shoulder.y);
-  const leanDeg = Math.round((Math.atan2(dx, dy) * 180) / Math.PI);
-  let torsoMetric: MetricResult;
-  if (hip.y <= shoulder.y) {
-    torsoMetric = {
-      label: isEn ? 'Torso Lean' : '躯干姿态',
-      value: '--',
-      status: 'warn',
-      hint: isEn ? 'Upright view' : '请保持直立视角',
-    };
-  } else if (leanDeg < 6) {
-    torsoMetric = {
-      label: isEn ? 'Torso Lean' : '躯干前倾',
-      value: `${leanDeg}°`,
-      status: 'warn',
-      hint: isEn ? 'Lean slightly' : '略直，可微前倾',
-    };
-  } else if (leanDeg <= 32) {
-    torsoMetric = {
-      label: isEn ? 'Torso Lean' : '躯干前倾',
-      value: `${leanDeg}°`,
-      status: 'good',
-      hint: isEn ? 'Good forward lean' : '前倾角度标准',
-    };
-  } else {
-    torsoMetric = {
-      label: isEn ? 'Torso Lean' : '躯干前倾',
-      value: `${leanDeg}°`,
-      status: 'bad',
-      hint: isEn ? 'Hunched forward' : '弯腰过多，请挺背',
-    };
-  }
-
-  const wristVis = wrist?.visibility ?? 0;
-  let handMetric: MetricResult;
-  if (!wrist || wristVis < 0.4) {
-    handMetric = {
-      label: isEn ? 'Arm Balance' : '双手平衡',
-      value: '--',
-      status: 'warn',
-      hint: isEn ? 'Hands hidden' : '未看清手部',
-    };
-  } else if (wrist.y < hip.y + 0.04 && wrist.y > shoulder.y - 0.08) {
-    handMetric = {
-      label: isEn ? 'Arm Balance' : '双手平衡',
-      value: isEn ? 'Up' : '已举起',
-      status: 'good',
-      hint: isEn ? 'Steady balance' : '像端箱子一样稳',
-    };
-  } else {
-    handMetric = {
-      label: isEn ? 'Arm Balance' : '双手平衡',
-      value: isEn ? 'Low' : '偏低',
-      status: 'warn',
-      hint: isEn ? 'Hands forward' : '双手前平举保持平衡',
-    };
-  }
-
-  let summary = isEn
-    ? '✅ Great posture! Keep that low stance!'
-    : '✅ 姿态很棒！继续保持低重心滑行！';
-  let voiceTip: string | null = null;
-
-  if (kneeMetric.status === 'bad') {
-    summary = isEn
-      ? '⚠️ Knees too straight! Bend low so knees cover toes'
-      : '⚠️ 膝盖太直了！容易往后摔，请屈膝蹲低挡住鞋尖';
-    voiceTip = isEn
-      ? 'Knees are too straight! Bend down so your knees cover your toes!'
-      : '宝贝，膝盖太直了！快蹲下去一点，让膝盖挡住鞋尖！';
-  } else if (torsoMetric.status === 'bad') {
-    summary = isEn
-      ? '⚠️ Leaning too far forward — chest up and eyes ahead'
-      : '⚠️ 弯腰过多，请抬头看前方 5 米、背部挺直';
-    voiceTip = isEn
-      ? 'Chest up and look ahead! Don’t hunch over your skates.'
-      : '宝贝注意抬头挺胸，不要低头弯腰看脚哦！';
-  } else if (handMetric.status === 'warn' && wristVis >= 0.4) {
-    summary = isEn
-      ? '💡 Hold both hands out in front like carrying a box'
-      : '💡 双手可以自然前平举，像端着一个大箱子';
-    voiceTip = isEn
-      ? 'Hold your hands out in front for steady balance!'
-      : '双手往前平举，像端大箱子一样更稳哦！';
-  }
-
-  return {
-    metrics: [kneeMetric, torsoMetric, handMetric],
-    summary,
-    voiceTip,
-  };
-}
-
-export function PoseAnalyzer() {
-  const { locale, t, voiceEnabled, geminiStatus, currentLesson } = useSkatingStore();
+export function PoseAnalyzer({
+  checkpoints = [],
+  activeCheckpointIdx = 0,
+  onCheckpointPassed,
+}: PoseAnalyzerProps) {
+  const { locale, t, currentLesson, savePoseSummary } = useProgressStore();
+  const { voiceEnabled, geminiStatus, speakCoachLine } = useCoachVoiceStore();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
+  const drawingUtilsRef = useRef<DrawingUtils | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
+
+  const smootherRef = useRef<PoseAngleSmoother>(new PoseAngleSmoother(0.35));
+  const holdTrackerRef = useRef<HoldToPassTracker>(new HoldToPassTracker(1500));
+  const lastUiSyncTsRef = useRef<number>(0);
   const lastVoiceTsRef = useRef<number>(0);
   const lastFrameSentTsRef = useRef<number>(0);
   const lastVisualAskTsRef = useRef<number>(0);
   const latestSummaryRef = useRef<string>('');
-  const localeRef = useRef<Locale>(locale);
-  localeRef.current = locale;
+  const checkpointPassedLockRef = useRef<boolean>(false);
+
+  // Session summary accumulators
+  const sessionStatsRef = useRef<{
+    samples: number;
+    goodSamples: number;
+    issueCounts: Record<string, number>;
+  }>({ samples: 0, goodSamples: 0, issueCounts: {} });
 
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [aiVoiceOn, setAiVoiceOn] = useState<boolean>(true);
+  const [bindSheetOpen, setBindSheetOpen] = useState<boolean>(false);
+  const [holdProgress, setHoldProgress] = useState<number>(0);
+  const [fullBodyReady, setFullBodyReady] = useState<boolean>(false);
+  const [checkpointHint, setCheckpointHint] = useState<string>('');
+  const [showParentRescue, setShowParentRescue] = useState<boolean>(false);
+
   const [analysis, setAnalysis] = useState<{
     metrics: MetricResult[];
     summary: string;
@@ -240,16 +91,77 @@ export function PoseAnalyzer() {
     summary: t.pose.fullBodyHint,
   });
 
+  // Keep refs synced so detectLoop never reads stale closures
+  const localeRef = useRef<Locale>(locale);
+  localeRef.current = locale;
+  const aiVoiceOnRef = useRef<boolean>(aiVoiceOn);
+  aiVoiceOnRef.current = aiVoiceOn;
+  const voiceEnabledRef = useRef<boolean>(voiceEnabled);
+  voiceEnabledRef.current = voiceEnabled;
+  const currentLessonRef = useRef(currentLesson);
+  currentLessonRef.current = currentLesson;
+  const activeCheckpoint = checkpoints[activeCheckpointIdx] || null;
+  const activeCheckpointRef = useRef<StepCheckpoint | null>(activeCheckpoint);
+  activeCheckpointRef.current = activeCheckpoint;
+  const onCheckpointPassedRef = useRef(onCheckpointPassed);
+  onCheckpointPassedRef.current = onCheckpointPassed;
+
+  // Reset hold tracker & rescue timer whenever checkpoint changes
+  useEffect(() => {
+    checkpointPassedLockRef.current = false;
+    const reqMs = Math.round((activeCheckpoint?.holdSeconds ?? 1.5) * 1000);
+    holdTrackerRef.current = new HoldToPassTracker(reqMs);
+    setHoldProgress(0);
+    setShowParentRescue(false);
+    setCheckpointHint(activeCheckpoint?.voiceIntro || '');
+
+    if (status === 'ready' && activeCheckpoint && voiceEnabledRef.current && aiVoiceOnRef.current) {
+      speakCoachLine(activeCheckpoint.voiceIntro, true);
+    }
+
+    if (status !== 'ready' || !activeCheckpoint) return;
+    const timer = window.setTimeout(() => {
+      setShowParentRescue(true);
+    }, 8000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCheckpoint?.id, status]);
+
+  const flushSessionSummary = useCallback(() => {
+    const stats = sessionStatsRef.current;
+    if (stats.samples < 3) return;
+    const goodRatePct = Math.round((stats.goodSamples / stats.samples) * 100);
+    let topIssue = localeRef.current === 'en' ? 'None — steady stance!' : '无明显问题，姿态稳健！';
+    let maxCount = 0;
+    Object.entries(stats.issueCounts).forEach(([issue, count]) => {
+      if (count > maxCount) {
+        maxCount = count;
+        topIssue = issue;
+      }
+    });
+    savePoseSummary({
+      lessonId: currentLessonRef.current.id,
+      date: new Date().toISOString().slice(0, 10),
+      goodRatePct,
+      topIssue,
+      samples: stats.samples,
+    });
+    sessionStatsRef.current = { samples: 0, goodSamples: 0, issueCounts: {} };
+  }, [savePoseSummary]);
+
   const stopCamera = useCallback(() => {
     if (rafRef.current) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
     }
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current.getTracks().forEach((tr) => tr.stop());
       streamRef.current = null;
     }
-  }, []);
+    drawingUtilsRef.current = null;
+    flushSessionSummary();
+    void releaseWakeLock();
+  }, [flushSessionSummary]);
 
   const captureAndSendFrame = useCallback((vid: HTMLVideoElement): boolean => {
     if (!geminiLive.isConnected()) return false;
@@ -278,14 +190,27 @@ export function PoseAnalyzer() {
     const metricsDesc = latestSummaryRef.current || 'Practicing basic stance & glide';
     const prompt =
       localeRef.current === 'en'
-        ? `Lesson: ${currentLesson.title}. MediaPipe metrics: ${metricsDesc}. Look at the live camera frame and give 1–2 encouraging sentences guiding both child and parent right now.`
-        : `当前课程：${currentLesson.title}。本地 MediaPipe 检测提示：${metricsDesc}。请结合刚才的实时画面，用 1 到 2 句话同时指导宝贝和家长现在该怎么调整，语气鼓励为主。`;
+        ? `Lesson: ${currentLessonRef.current.title}. MediaPipe metrics: ${metricsDesc}. Look at the live camera frame and give 1–2 encouraging sentences guiding both child and parent right now.`
+        : `当前课程：${currentLessonRef.current.title}。本地 MediaPipe 检测提示：${metricsDesc}。请结合刚才的实时画面，用 1 到 2 句话同时指导宝贝和家长现在该怎么调整，语气鼓励为主。`;
     geminiLive.askVisualFeedback(prompt);
-  }, [captureAndSendFrame, currentLesson.title]);
+  }, [captureAndSendFrame]);
+
+  const triggerManualCheckpointPass = useCallback(() => {
+    const cp = activeCheckpointRef.current;
+    if (!cp || checkpointPassedLockRef.current) return;
+    checkpointPassedLockRef.current = true;
+    playPassChime();
+    triggerHaptic(35);
+    if (voiceEnabledRef.current && aiVoiceOnRef.current) {
+      speakCoachLine(cp.voicePass, true);
+    }
+    onCheckpointPassedRef.current?.(cp);
+  }, [speakCoachLine]);
 
   const startAnalysis = useCallback(
     async (mode: 'environment' | 'user') => {
       stopCamera();
+      smootherRef.current.reset();
       setStatus('loading');
       setErrorMsg('');
 
@@ -313,7 +238,7 @@ export function PoseAnalyzer() {
 
         if (!landmarkerRef.current) {
           const vision = await FilesetResolver.forVisionTasks(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm'
+            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.34/wasm'
           );
           landmarkerRef.current = await PoseLandmarker.createFromOptions(vision, {
             baseOptions: {
@@ -326,13 +251,17 @@ export function PoseAnalyzer() {
           });
         }
 
+        void requestWakeLock();
         setStatus('ready');
-        if (voiceEnabled) {
-          coachSpeak(
-            localeRef.current === 'en'
-              ? 'Camera is ready! Parent, keep the skater’s full body in frame for live feedback.'
-              : '镜头已开启！家长请把宝贝全身拍进画面里，我来实时帮你们看动作。',
-            { locale: localeRef.current }
+        if (voiceEnabledRef.current && aiVoiceOnRef.current) {
+          const cp = activeCheckpointRef.current;
+          speakCoachLine(
+            cp
+              ? cp.voiceIntro
+              : localeRef.current === 'en'
+                ? 'Camera is ready! Keep the skater in frame for live feedback.'
+                : '镜头已开启！把宝贝拍进画面里，我来实时看动作。',
+            true
           );
         }
 
@@ -351,41 +280,95 @@ export function PoseAnalyzer() {
               if (canvas.width !== w || canvas.height !== h) {
                 canvas.width = w;
                 canvas.height = h;
+                drawingUtilsRef.current = null;
               }
               const ctx = canvas.getContext('2d');
               if (ctx) {
+                if (!drawingUtilsRef.current) {
+                  drawingUtilsRef.current = new DrawingUtils(ctx);
+                }
                 ctx.clearRect(0, 0, w, h);
                 const result = landmarker.detectForVideo(vid, performance.now());
                 const now = Date.now();
 
                 if (result.landmarks && result.landmarks.length > 0) {
                   const lm = result.landmarks[0];
-                  const drawingUtils = new DrawingUtils(ctx);
-                  drawingUtils.drawConnectors(lm, PoseLandmarker.POSE_CONNECTIONS, {
+                  drawingUtilsRef.current.drawConnectors(lm, PoseLandmarker.POSE_CONNECTIONS, {
                     color: '#22d3ee',
                     lineWidth: 3,
                   });
-                  drawingUtils.drawLandmarks(lm, {
+                  drawingUtilsRef.current.drawLandmarks(lm, {
                     color: '#f97316',
                     radius: 3.5,
                   });
 
-                  const evaluated = evaluateSkatingPose(lm, localeRef.current);
+                  const evaluated = evaluateSkatingPose(
+                    lm,
+                    localeRef.current,
+                    smootherRef.current,
+                    currentLessonRef.current.id
+                  );
+
+                  // Accumulate session stats
+                  if (evaluated.fullBodyVisible) {
+                    sessionStatsRef.current.samples += 1;
+                    const kneeGood = evaluated.metrics[0]?.status === 'good';
+                    if (kneeGood) {
+                      sessionStatsRef.current.goodSamples += 1;
+                    } else if (evaluated.metrics[0]) {
+                      const k = `${evaluated.metrics[0].label}: ${evaluated.metrics[0].hint}`;
+                      sessionStatsRef.current.issueCounts[k] =
+                        (sessionStatsRef.current.issueCounts[k] || 0) + 1;
+                    }
+                  }
+
                   latestSummaryRef.current = `${evaluated.metrics
                     .map((m) => `${m.label}:${m.value}(${m.hint})`)
                     .join(', ')}. ${evaluated.summary}`;
 
-                  setAnalysis({
-                    metrics: evaluated.metrics,
-                    summary: evaluated.summary,
-                  });
+                  // Evaluate active micro-step checkpoint
+                  const cp = activeCheckpointRef.current;
+                  let nextProgress = 0;
+                  let cpHint = evaluated.summary;
+                  if (cp && !checkpointPassedLockRef.current) {
+                    const cpRes = evaluateCheckpoint(
+                      cp.ruleId,
+                      lm,
+                      localeRef.current,
+                      smootherRef.current
+                    );
+                    cpHint = cpRes.hint;
+                    const tracked = holdTrackerRef.current.update(cpRes.matched, now);
+                    nextProgress = tracked.progress;
+                    if (tracked.passed) {
+                      checkpointPassedLockRef.current = true;
+                      playPassChime();
+                      triggerHaptic(35);
+                      if (voiceEnabledRef.current && aiVoiceOnRef.current) {
+                        speakCoachLine(cp.voicePass, true);
+                      }
+                      onCheckpointPassedRef.current?.(cp);
+                    }
+                  }
+
+                  // Throttle React UI state updates (~180ms)
+                  if (now - lastUiSyncTsRef.current >= 180) {
+                    lastUiSyncTsRef.current = now;
+                    setFullBodyReady(evaluated.fullBodyVisible);
+                    setAnalysis({
+                      metrics: evaluated.metrics,
+                      summary: evaluated.summary,
+                    });
+                    setHoldProgress(nextProgress);
+                    setCheckpointHint(cpHint);
+                  }
 
                   if (geminiLive.isConnected() && now - lastFrameSentTsRef.current > 2500) {
                     lastFrameSentTsRef.current = now;
                     captureAndSendFrame(vid);
                   }
 
-                  if (voiceEnabled && aiVoiceOn) {
+                  if (voiceEnabledRef.current && aiVoiceOnRef.current) {
                     if (
                       geminiLive.isConnected() &&
                       now - lastVisualAskTsRef.current > 11000
@@ -394,19 +377,19 @@ export function PoseAnalyzer() {
                       lastVoiceTsRef.current = now;
                       const prompt =
                         localeRef.current === 'en'
-                          ? `Lesson: ${currentLesson.title}. MediaPipe: ${latestSummaryRef.current}. Look at the live frame and give a short, warm tip for both skater and parent.`
-                          : `当前课程：${currentLesson.title}。MediaPipe 实时检测：${latestSummaryRef.current}。请结合刚才发给你的实时画面，用简短温暖的教练口吻点评宝贝姿势和家长辅助站位。`;
+                          ? `Lesson: ${currentLessonRef.current.title}. Checkpoint: ${cp?.title || 'stance'}. MediaPipe: ${latestSummaryRef.current}. Give a short, warm tip for skater and parent.`
+                          : `当前课程：${currentLessonRef.current.title}，当前步骤：${cp?.title || '基础站姿'}。MediaPipe 实时检测：${latestSummaryRef.current}。请结合画面用 1 句话点评宝贝和家长站位。`;
                       geminiLive.askVisualFeedback(prompt);
                     } else if (
                       !geminiLive.isConnected() &&
-                      evaluated.voiceTip &&
+                      (evaluated.voiceTip || cp?.voiceFix) &&
                       now - lastVoiceTsRef.current > 6500
                     ) {
                       lastVoiceTsRef.current = now;
-                      coachSpeak(evaluated.voiceTip, {
-                        interrupt: false,
-                        locale: localeRef.current,
-                      });
+                      const msg = cp && !evaluated.framingHint ? cp.voiceFix : evaluated.voiceTip;
+                      if (msg) {
+                        speakCoachLine(msg, false);
+                      }
                     }
                   }
                 }
@@ -429,20 +412,25 @@ export function PoseAnalyzer() {
       }
     },
     [
-      aiVoiceOn,
       captureAndSendFrame,
-      currentLesson.title,
+      speakCoachLine,
       stopCamera,
       t.pose.loadFailed,
       t.pose.needHttps,
       t.pose.permDenied,
-      voiceEnabled,
     ]
   );
 
+  // Clean up camera AND MediaPipe WebGL/WASM model on unmount
   useEffect(() => {
     return () => {
       stopCamera();
+      try {
+        landmarkerRef.current?.close();
+      } catch {
+        // Ignore close errors
+      }
+      landmarkerRef.current = null;
     };
   }, [stopCamera]);
 
@@ -477,7 +465,7 @@ export function PoseAnalyzer() {
               onClick={() => {
                 const next = facingMode === 'environment' ? 'user' : 'environment';
                 setFacingMode(next);
-                startAnalysis(next);
+                void startAnalysis(next);
               }}
               className="h-8 px-2.5 rounded-full bg-white/15 text-white text-[11px] font-bold inline-flex items-center gap-1 active:scale-95 transition"
             >
@@ -488,6 +476,53 @@ export function PoseAnalyzer() {
         </div>
       </div>
 
+      {/* Active Checkpoint Hold-to-Pass HUD */}
+      {activeCheckpoint && (
+        <div className="p-3 rounded-2xl bg-white/10 border border-white/10 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-white truncate">
+              {activeCheckpoint.title}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-cyan-400/20 text-cyan-200 text-[11px] font-bold shrink-0">
+              {activeCheckpoint.cameraAngle === 'side'
+                ? locale === 'en'
+                  ? 'Side View'
+                  : '侧面拍摄'
+                : locale === 'en'
+                  ? 'Front View'
+                  : '正面拍摄'}
+            </span>
+          </div>
+          <div className="text-[11px] text-slate-200 leading-snug">
+            {checkpointHint || activeCheckpoint.passRule}
+          </div>
+          <div className="h-2 rounded-full bg-white/15 overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-150"
+              style={{ width: `${Math.round(holdProgress * 100)}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-[11px] text-slate-300 tabular-nums">
+              {locale === 'en' ? 'Hold Steady' : '达标充能'}: {Math.round(holdProgress * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={triggerManualCheckpointPass}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 active:scale-95 transition ${
+                showParentRescue
+                  ? 'bg-emerald-400 text-slate-950 animate-pulse'
+                  : 'bg-white/15 text-emerald-300'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{locale === 'en' ? 'Parent Pass →' : '家长判过 →'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Clean Camera View (no rigid silhouette box — natural voice framing + subtle badge) */}
       <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-black flex items-center justify-center">
         <video
           ref={videoRef}
@@ -504,6 +539,24 @@ export function PoseAnalyzer() {
           }`}
         />
 
+        {status === 'ready' && (
+          <div
+            className={`absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[11px] font-bold backdrop-blur-xs transition-opacity duration-500 ${
+              fullBodyReady
+                ? 'bg-emerald-500/80 text-white opacity-75'
+                : 'bg-amber-500/90 text-slate-950 opacity-100'
+            }`}
+          >
+            {fullBodyReady
+              ? locale === 'en'
+                ? 'Full Body ✓'
+                : '全身入画 ✓'
+              : locale === 'en'
+                ? 'Step back slightly'
+                : '退半步拍全身'}
+          </div>
+        )}
+
         {status === 'idle' && (
           <div className="absolute inset-0 bg-slate-900/90 flex flex-col items-center justify-center p-5 text-center space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-cyan-500/20 text-cyan-300 flex items-center justify-center">
@@ -511,13 +564,13 @@ export function PoseAnalyzer() {
             </div>
             <div>
               <div className="text-sm font-extrabold text-white">{t.pose.idleTitle}</div>
-              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
                 {geminiStatus === 'connected' ? t.pose.idleSubLive : t.pose.idleSubLocal}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => startAnalysis(facingMode)}
+              onClick={() => void startAnalysis(facingMode)}
               className="px-5 py-2.5 rounded-full bg-cyan-400 text-slate-950 text-xs font-extrabold active:scale-95 transition shadow-lg"
             >
               {t.pose.startBtn}
@@ -540,7 +593,7 @@ export function PoseAnalyzer() {
             </div>
             <button
               type="button"
-              onClick={() => startAnalysis(facingMode)}
+              onClick={() => void startAnalysis(facingMode)}
               className="px-4 py-2 rounded-full bg-white/15 text-white text-xs font-bold active:scale-95 transition"
             >
               {t.pose.retry}
@@ -549,7 +602,7 @@ export function PoseAnalyzer() {
         )}
 
         {status === 'ready' && (
-          <div className="absolute bottom-2 left-2 right-2 px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-xs text-white text-[11px] font-bold truncate">
+          <div className="absolute bottom-2 left-2 right-2 px-3 py-1.5 rounded-xl bg-slate-950/85 backdrop-blur-xs text-white text-xs font-bold truncate">
             {analysis.summary}
           </div>
         )}
@@ -559,10 +612,25 @@ export function PoseAnalyzer() {
         <button
           type="button"
           onClick={requestVisualFeedbackNow}
-          className="w-full h-9 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/30 text-indigo-100 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+          className="w-full h-10 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/30 text-indigo-100 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
         >
-          <MessageSquareHeart className="w-3.5 h-3.5 text-cyan-300" />
+          <MessageSquareHeart className="w-4 h-4 text-cyan-300" />
           <span>{t.pose.askNow}</span>
+        </button>
+      )}
+
+      {geminiStatus !== 'connected' && (
+        <button
+          type="button"
+          onClick={() => setBindSheetOpen(true)}
+          className="w-full h-9 rounded-xl bg-white/10 hover:bg-white/15 text-cyan-200 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+        >
+          <KeyRound className="w-3.5 h-3.5" />
+          <span>
+            {locale === 'en'
+              ? 'Bind AI Studio Key for Live Coach Vision'
+              : '绑定 AI Studio Key 解锁真人视觉点评'}
+          </span>
         </button>
       )}
 
@@ -578,12 +646,21 @@ export function PoseAnalyzer() {
                   : 'bg-white/10 border-white/10 text-slate-200'
             }`}
           >
-            <div className="text-[10px] opacity-80">{m.label}</div>
+            <div className="text-[11px] opacity-85">{m.label}</div>
             <div className="text-sm font-extrabold tabular-nums mt-0.5">{m.value}</div>
-            <div className="text-[10px] opacity-90 truncate mt-0.5">{m.hint}</div>
+            <div className="text-[11px] opacity-90 truncate mt-0.5">{m.hint}</div>
           </div>
         ))}
       </div>
+
+      <BottomSheet
+        open={bindSheetOpen}
+        onClose={() => setBindSheetOpen(false)}
+        title={t.profile.bindSheetTitle}
+        subtitle={t.profile.bindSheetSub}
+      >
+        <AiStudioBindPanel onBound={() => setBindSheetOpen(false)} />
+      </BottomSheet>
     </div>
   );
 }

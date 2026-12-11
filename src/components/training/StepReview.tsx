@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Award, Check, NotebookPen } from 'lucide-react';
-import { useSkatingStore } from '../../store/useSkatingStore';
+import { Award, Camera, Check, NotebookPen } from 'lucide-react';
+import { useProgressStore } from '../../store/ProgressContext';
 import { DualCoachCard } from './DualCoachCard';
 
 export function StepReview() {
-  const { state, locale, t, coaching, currentLesson, toggleDrill, toggleCriteria, updateNote } =
-    useSkatingStore();
+  const { state, locale, t, coaching, currentLesson, toggleDrill, toggleCriteria, updateNote, showToast } =
+    useProgressStore();
   const [noteSaved, setNoteSaved] = useState(false);
 
   const doneDrills = state.completedDrills[currentLesson.id] || [];
@@ -13,10 +13,24 @@ export function StepReview() {
   const allCriteriaMet =
     currentLesson.passCriteria.length > 0 &&
     doneCriteria.length === currentLesson.passCriteria.length;
+  const poseSummary = state.poseSummaries?.[currentLesson.id];
 
   useEffect(() => {
     setNoteSaved(false);
   }, [currentLesson.id]);
+
+  const appendPoseSummaryToNotes = () => {
+    if (!poseSummary) return;
+    const line =
+      locale === 'en'
+        ? `[AI Pose ${poseSummary.date}] Good stance: ${poseSummary.goodRatePct}% (${poseSummary.samples} checks). Top focus: ${poseSummary.topIssue}`
+        : `[AI 姿态小结 ${poseSummary.date}] 低重心达标率 ${poseSummary.goodRatePct}%（采样 ${poseSummary.samples} 次），重点关注：${poseSummary.topIssue}`;
+    const existing = state.notes[currentLesson.id] || '';
+    const next = existing.trim() ? `${existing.trim()}\n${line}` : line;
+    updateNote(currentLesson.id, next);
+    setNoteSaved(true);
+    showToast(locale === 'en' ? 'Added AI summary to notes!' : '已写入本次 AI 姿态小结！');
+  };
 
   return (
     <div className="space-y-5 animate-pop">
@@ -35,14 +49,39 @@ export function StepReview() {
         </div>
       </section>
 
+      {poseSummary && (
+        <section className="app-card p-4 space-y-2.5 border border-cyan-200 bg-cyan-50/40">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-cyan-800">
+              <Camera className="w-4 h-4" />
+              <span>{locale === 'en' ? 'Latest AI Pose Summary' : '本次 AI 姿态小结'}</span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-800 text-[11px] font-extrabold tabular-nums">
+              {poseSummary.goodRatePct}% {locale === 'en' ? 'Good' : '达标'}
+            </span>
+          </div>
+          <p className="text-xs text-slate-700 leading-relaxed">
+            {locale === 'en' ? 'Top focus: ' : '主要改进点：'}
+            <span className="font-bold text-slate-900">{poseSummary.topIssue}</span>
+          </p>
+          <button
+            type="button"
+            onClick={appendPoseSummaryToNotes}
+            className="h-8 px-3 rounded-xl bg-cyan-600 text-white text-xs font-bold active:scale-95 transition"
+          >
+            {locale === 'en' ? 'Save Summary to Notes' : '一键写入训练笔记'}
+          </button>
+        </section>
+      )}
+
       <DualCoachCard title={t.review.coachTitle} script={coaching.REVIEW_COACHING} />
 
       <section className="space-y-2">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+          <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
             {t.review.drillsTitle} ({doneDrills.length}/{currentLesson.drills.length})
           </h3>
-          <span className="text-[11px] text-slate-400">{t.review.drillsHint}</span>
+          <span className="text-[11px] text-slate-500">{t.review.drillsHint}</span>
         </div>
 
         <div className="app-card divide-y divide-slate-100 overflow-hidden">
@@ -67,7 +106,7 @@ export function StepReview() {
                 <div className="min-w-0 flex-1">
                   <div
                     className={`text-sm font-bold truncate ${
-                      checked ? 'text-slate-900' : 'text-slate-500'
+                      checked ? 'text-slate-900' : 'text-slate-600'
                     }`}
                   >
                     {d.title}
@@ -75,7 +114,7 @@ export function StepReview() {
                 </div>
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                    checked ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'
+                    checked ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
                   }`}
                 >
                   {checked ? t.review.statusDone : t.review.statusTodo}
@@ -88,7 +127,7 @@ export function StepReview() {
 
       <section className="space-y-2">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+          <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
             {t.review.criteriaTitle} ({doneCriteria.length}/{currentLesson.passCriteria.length})
           </h3>
         </div>
@@ -126,7 +165,7 @@ export function StepReview() {
 
       <section className="space-y-2">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+          <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
             <NotebookPen className="w-3.5 h-3.5" />
             <span>{t.review.notesTitle}</span>
           </h3>

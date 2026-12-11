@@ -1,22 +1,31 @@
-import { Check, ChevronRight, Flame, MapPin } from 'lucide-react';
-import { useSkatingStore } from '../../store/useSkatingStore';
+import { useState } from 'react';
+import { Check, ChevronRight, ExternalLink, Flame, MapPin, Play, WifiOff } from 'lucide-react';
+import { getOfflineWarmupCards } from '../../data/offlineGuides';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useProgressStore } from '../../store/ProgressContext';
+import { useTimerStore } from '../../store/TimerContext';
+import { BottomSheet } from '../ui/BottomSheet';
 import { DualCoachCard } from './DualCoachCard';
 
 export function StepPrep() {
   const {
     state,
+    locale,
     t,
     safetyItems,
     l1GearChecks,
+    warmupVideos,
     coaching,
     currentLesson,
     toggleSafety,
     checkAllSafety,
     toggleL1Gear,
-    closeSession,
-    setActiveTab,
-  } = useSkatingStore();
+  } = useProgressStore();
+  const { startTimerPhase } = useTimerStore();
 
+  const [warmupSheetOpen, setWarmupSheetOpen] = useState(false);
+  const isOnline = useOnlineStatus();
+  const offlineWarmup = getOfflineWarmupCards(locale);
   const allSafetyChecked = state.safetyChecks.length === safetyItems.length;
 
   return (
@@ -30,17 +39,17 @@ export function StepPrep() {
           <MapPin className="w-5 h-5" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-[11px] font-bold text-slate-400">{t.prep.venueLabel}</div>
+          <div className="text-xs font-bold text-slate-500">{t.prep.venueLabel}</div>
           <div className="text-sm font-extrabold text-slate-900 truncate">
             {currentLesson.venue}
           </div>
         </div>
       </section>
 
-      {/* iOS Grouped Safety Checklist */}
+      {/* Daily Safety Checklist */}
       <section className="space-y-2">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+          <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
             {t.prep.safetyTitle} ({state.safetyChecks.length}/{safetyItems.length})
           </h3>
           {!allSafetyChecked && (
@@ -81,7 +90,7 @@ export function StepPrep() {
                   >
                     {item.label}
                   </div>
-                  <div className="text-xs text-slate-500 mt-0.5">{item.desc}</div>
+                  <div className="text-xs text-slate-600 mt-0.5">{item.desc}</div>
                 </div>
               </button>
             );
@@ -124,7 +133,7 @@ export function StepPrep() {
                     >
                       {item.title}
                     </div>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">{item.desc}</p>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">{item.desc}</p>
                   </div>
                 </button>
               );
@@ -133,13 +142,10 @@ export function StepPrep() {
         </section>
       )}
 
-      {/* Warmup Video Shortcut */}
+      {/* Inline Warmup Video & Offline Cards (no longer exits session) */}
       <button
         type="button"
-        onClick={() => {
-          closeSession();
-          setActiveTab('toolkit');
-        }}
+        onClick={() => setWarmupSheetOpen(true)}
         className="w-full app-card p-4 flex items-center gap-3.5 text-left active:scale-[0.98] transition"
       >
         <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
@@ -147,10 +153,77 @@ export function StepPrep() {
         </div>
         <div className="flex-1 min-w-0">
           <div className="text-sm font-extrabold text-slate-900">{t.prep.warmupVideoTitle}</div>
-          <div className="text-xs text-slate-500 mt-0.5">{t.prep.warmupVideoSub}</div>
+          <div className="text-xs text-slate-600 mt-0.5">{t.prep.warmupVideoSub}</div>
         </div>
-        <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+        <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
       </button>
+
+      <BottomSheet
+        open={warmupSheetOpen}
+        onClose={() => setWarmupSheetOpen(false)}
+        title={t.prep.warmupVideoTitle}
+        subtitle={t.prep.warmupVideoSub}
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                startTimerPhase('warmup');
+                setWarmupSheetOpen(false);
+              }}
+              className="flex-1 h-10 rounded-xl bg-slate-900 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{t.session.standby.prepBtn}</span>
+            </button>
+            <a
+              href={`https://www.youtube.com/watch?v=${warmupVideos.warmup.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-10 px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1"
+            >
+              <span>YouTube</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+
+          {isOnline ? (
+            <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black">
+              <iframe
+                className="absolute inset-0 w-full h-full"
+                src={`https://www.youtube.com/embed/${warmupVideos.warmup.id}?rel=0`}
+                title={warmupVideos.warmup.caption}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allowFullScreen
+              />
+            </div>
+          ) : (
+            <div className="p-4 rounded-2xl bg-slate-100 text-center space-y-1">
+              <WifiOff className="w-6 h-6 text-slate-500 mx-auto" />
+              <div className="text-xs font-bold text-slate-800">{t.learn.offlineTitle}</div>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+              {locale === 'en' ? 'Offline 5-Step Warmup Guide' : '离线 5 步热身动作卡片'}
+            </div>
+            <div className="space-y-2">
+              {offlineWarmup.map((card) => (
+                <div key={card.id} className="p-3 rounded-2xl bg-slate-50 space-y-1">
+                  <div className="flex items-center justify-between text-xs font-extrabold text-slate-900">
+                    <span>{card.title}</span>
+                    <span className="text-indigo-600">{card.duration}</span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">{card.cue}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </BottomSheet>
     </div>
   );
 }

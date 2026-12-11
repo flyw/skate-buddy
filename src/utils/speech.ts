@@ -14,10 +14,42 @@ export interface SpeakOptions {
 
 // Keep a strong reference to prevent browser GC from dropping onend before firing
 let activeUtterance: SpeechSynthesisUtterance | null = null;
+let cachedVoices: SpeechSynthesisVoice[] = [];
+let voicesListenerBound = false;
 
-function pickVoice(locale: Locale): SpeechSynthesisVoice | null {
+function refreshVoices(): SpeechSynthesisVoice[] {
+  if (!isSpeechSupported()) return [];
+  try {
+    const list = window.speechSynthesis.getVoices();
+    if (list && list.length > 0) {
+      cachedVoices = list;
+    }
+  } catch {
+    // Ignore getVoices error
+  }
+  return cachedVoices;
+}
+
+function bindVoicesChanged(): void {
+  if (voicesListenerBound || !isSpeechSupported()) return;
+  voicesListenerBound = true;
+  refreshVoices();
+  try {
+    window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
+  } catch {
+    // Ignore listener errors on older browsers
+  }
+}
+
+export function resetVoicesCacheForTest(): void {
+  cachedVoices = [];
+  voicesListenerBound = false;
+}
+
+export function pickVoice(locale: Locale): SpeechSynthesisVoice | null {
   if (!isSpeechSupported()) return null;
-  const voices = window.speechSynthesis.getVoices();
+  bindVoicesChanged();
+  const voices = cachedVoices.length > 0 ? cachedVoices : refreshVoices();
   if (locale === 'en') {
     return (
       voices.find((v) => v.lang.toLowerCase().startsWith('en-us')) ||
@@ -48,6 +80,7 @@ export function speak(text: string, options: SpeakOptions = {}): void {
     return;
   }
 
+  bindVoicesChanged();
   const { interrupt = true, rate = 1.02, pitch = 1.04, locale = 'en', onEnd } = options;
 
   try {

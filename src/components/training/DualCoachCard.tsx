@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import type { DualCoachScript } from '../../data/coaching';
-import { useSkatingStore } from '../../store/useSkatingStore';
+import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
+import { useProgressStore } from '../../store/ProgressContext';
 import { triggerHaptic } from '../../utils/audio';
-import { coachSpeak, stopCoachVoice } from '../../utils/coachVoice';
 
 interface DualCoachCardProps {
   title?: string;
@@ -11,36 +10,20 @@ interface DualCoachCardProps {
 }
 
 export function DualCoachCard({ title, script }: DualCoachCardProps) {
-  const { locale, t } = useSkatingStore();
-  const [speaking, setSpeaking] = useState(false);
-
-  useEffect(() => {
-    setSpeaking(false);
-    return () => {
-      if (speaking) {
-        stopCoachVoice();
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [script]);
+  const { locale, t } = useProgressStore();
+  const { isCoachSpeaking, speakCoachLine, stopCoachSpeaking } = useCoachVoiceStore();
 
   const handleToggleSpeak = () => {
     triggerHaptic(10);
-    if (speaking) {
-      stopCoachVoice();
-      setSpeaking(false);
+    if (isCoachSpeaking) {
+      stopCoachSpeaking();
       return;
     }
-    setSpeaking(true);
     const fullText =
       locale === 'en'
         ? `Learner: ${script.learnerCue} Helper: ${script.helperCue}`
         : `宝贝这样做：${script.learnerCue} 家长这样帮：${script.helperCue}`;
-    coachSpeak(fullText, {
-      interrupt: true,
-      locale,
-      onEnd: () => setSpeaking(false),
-    });
+    speakCoachLine(fullText, true);
   };
 
   return (
@@ -56,13 +39,17 @@ export function DualCoachCard({ title, script }: DualCoachCardProps) {
           type="button"
           onClick={handleToggleSpeak}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold active:scale-95 transition ${
-            speaking
+            isCoachSpeaking
               ? 'bg-indigo-600 text-white shadow-xs'
               : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
           }`}
         >
-          {speaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-          <span>{speaking ? t.coachCard.stop : t.coachCard.listen}</span>
+          {isCoachSpeaking ? (
+            <VolumeX className="w-3.5 h-3.5" />
+          ) : (
+            <Volume2 className="w-3.5 h-3.5" />
+          )}
+          <span>{isCoachSpeaking ? t.coachCard.stop : t.coachCard.listen}</span>
         </button>
       </div>
 

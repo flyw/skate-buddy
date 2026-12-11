@@ -1,15 +1,15 @@
-import { useState } from 'react';
 import { ExternalLink, Sparkles, WifiOff } from 'lucide-react';
-import { useSkatingStore } from '../../store/useSkatingStore';
+import { getOfflineStretchCards } from '../../data/offlineGuides';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useProgressStore } from '../../store/ProgressContext';
 import { DualCoachCard } from './DualCoachCard';
 
 export function StepCooldown() {
-  const { t, warmupVideos, coaching } = useSkatingStore();
-  const [isOnline] = useState(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
+  const { locale, t, warmupVideos, coaching } = useProgressStore();
+  const isOnline = useOnlineStatus();
 
   const stretchVid = warmupVideos.stretch;
+  const offlineStretch = getOfflineStretchCards(locale);
 
   return (
     <div className="space-y-5 animate-pop">
@@ -21,7 +21,7 @@ export function StepCooldown() {
         </div>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-extrabold text-slate-900">{t.cooldown.bannerTitle}</div>
-          <p className="text-xs text-slate-500 mt-0.5">{t.cooldown.bannerSub}</p>
+          <p className="text-xs text-slate-600 mt-0.5">{t.cooldown.bannerSub}</p>
         </div>
       </section>
 
@@ -43,7 +43,7 @@ export function StepCooldown() {
           <div className="p-6 rounded-2xl bg-white/5 text-center space-y-2">
             <WifiOff className="w-7 h-7 text-slate-400 mx-auto" />
             <div className="text-sm font-bold text-white">{t.learn.offlineTitle}</div>
-            <p className="text-xs text-slate-400">{t.cooldown.offlineDesc}</p>
+            <p className="text-xs text-slate-300">{t.cooldown.offlineDesc}</p>
           </div>
         )}
 
@@ -61,17 +61,19 @@ export function StepCooldown() {
         </div>
       </section>
 
+      {/* Offline Stretch Guide Cards */}
       <section className="space-y-2">
-        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">
+        <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider px-1">
           {t.cooldown.tipsTitle}
         </h3>
-        <div className="app-card p-4 space-y-2.5">
-          {t.cooldown.tips.map((tip, idx) => (
-            <div key={idx} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-800">
-              <span className="w-5 h-5 rounded-full bg-teal-100 text-teal-700 font-extrabold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
-                {idx + 1}
-              </span>
-              <span className="leading-relaxed">{tip}</span>
+        <div className="app-card divide-y divide-slate-100 overflow-hidden">
+          {offlineStretch.map((card) => (
+            <div key={card.id} className="p-4 space-y-1">
+              <div className="flex items-center justify-between text-xs sm:text-sm font-extrabold text-slate-900">
+                <span>{card.title}</span>
+                <span className="text-teal-600 text-xs">{card.duration}</span>
+              </div>
+              <p className="text-xs text-slate-700 leading-relaxed">{card.cue}</p>
             </div>
           ))}
         </div>

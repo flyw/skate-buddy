@@ -4,17 +4,26 @@ import {
   CheckCircle2,
   Compass,
   Globe,
-  KeyRound,
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
-import { useSkatingStore } from '../../store/useSkatingStore';
-import { AiStudioBindPanel } from '../settings/AiStudioBindPanel';
+import { useProgressStore } from '../../store/ProgressContext';
+
+const AVATARS = ['🐧', '🦊', '🐻', '🐰', '🦁', '🚀'];
 
 export function OnboardingFlow() {
-  const { locale, toggleLocale, t, completeOnboarding, geminiStatus } = useSkatingStore();
+  const { state, locale, toggleLocale, t, completeOnboarding } = useProgressStore();
   const [step, setStep] = useState(0);
-  const [selectedStart, setSelectedStart] = useState(1);
+  const [selectedStart, setSelectedStart] = useState(state.currentLessonId || 1);
+  const [childName, setChildName] = useState(state.childProfile?.name || '');
+  const [avatar, setAvatar] = useState(state.childProfile?.avatar || '🐧');
+
+  const finish = (startId: number) => {
+    completeOnboarding(startId, {
+      name: childName.trim(),
+      avatar,
+    });
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex justify-center bg-[#F2F2F7]">
@@ -22,7 +31,7 @@ export function OnboardingFlow() {
         {/* Top Progress Bar + Language Switcher */}
         <div className="flex items-center justify-between pt-2">
           <div className="flex items-center gap-1.5">
-            {[0, 1, 2, 3].map((i) => (
+            {[0, 1, 2].map((i) => (
               <span
                 key={i}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -42,7 +51,7 @@ export function OnboardingFlow() {
             </button>
             <button
               type="button"
-              onClick={() => completeOnboarding(1)}
+              onClick={() => finish(selectedStart)}
               className="px-2.5 py-1 rounded-full text-xs font-bold text-slate-500 active:opacity-70 transition"
             >
               {t.onboarding.skip}
@@ -53,7 +62,7 @@ export function OnboardingFlow() {
         {/* Center Content */}
         <div className="my-auto py-5">
           {step === 0 && (
-            <div className="space-y-6 animate-pop">
+            <div className="space-y-5 animate-pop">
               <div className="w-16 h-16 rounded-[20px] bg-gradient-to-br from-indigo-600 via-cyan-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/25">
                 <Sparkles className="w-8 h-8" />
               </div>
@@ -68,9 +77,41 @@ export function OnboardingFlow() {
                 </h1>
                 <p className="text-sm text-slate-600 leading-relaxed">{t.onboarding.s0Desc}</p>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+
+              {/* Optional Child Profile (nickname + avatar) */}
+              <div className="app-card p-4 space-y-3">
+                <div className="text-xs font-extrabold text-slate-800">
+                  {locale === 'en' ? 'Little Skater Profile (Optional)' : '宝贝档案（选填，语音私教将直呼名字）'}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {AVATARS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => setAvatar(em)}
+                      className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center transition ${
+                        avatar === em
+                          ? 'bg-indigo-100 ring-2 ring-indigo-500 scale-105'
+                          : 'bg-slate-50 hover:bg-slate-100'
+                      }`}
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={childName}
+                  onChange={(e) => setChildName(e.target.value)}
+                  maxLength={16}
+                  placeholder={locale === 'en' ? 'Child nickname (e.g. Leo)' : '宝贝小名（如：乐乐）'}
+                  className="w-full h-10 px-3.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-indigo-500 text-sm text-slate-900 outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
                 {t.onboarding.weeks.map((item) => (
-                  <div key={item.week} className="app-card p-3.5">
+                  <div key={item.week} className="app-card p-3">
                     <div className="text-xs font-extrabold text-indigo-600">{item.week}</div>
                     <div className="text-xs font-bold text-slate-800 mt-1">{item.text}</div>
                   </div>
@@ -102,22 +143,6 @@ export function OnboardingFlow() {
           )}
 
           {step === 2 && (
-            <div className="space-y-4 animate-pop">
-              <div className="w-16 h-16 rounded-[20px] bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-lg shadow-indigo-500/25">
-                <KeyRound className="w-8 h-8" />
-              </div>
-              <div className="space-y-1">
-                <span className="inline-block px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold">
-                  {t.onboarding.s2Badge}
-                </span>
-                <h2 className="text-2xl font-extrabold text-slate-900">{t.onboarding.s2Title}</h2>
-                <p className="text-xs text-slate-500 leading-relaxed">{t.onboarding.s2Desc}</p>
-              </div>
-              <AiStudioBindPanel onBound={() => setStep(3)} />
-            </div>
-          )}
-
-          {step === 3 && (
             <div className="space-y-5 animate-pop">
               <div className="w-16 h-16 rounded-[20px] bg-gradient-to-br from-cyan-500 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-cyan-500/25">
                 <Compass className="w-8 h-8" />
@@ -171,23 +196,19 @@ export function OnboardingFlow() {
               {t.onboarding.back}
             </button>
           )}
-          {step < 3 ? (
+          {step < 2 ? (
             <button
               type="button"
               onClick={() => setStep((s) => s + 1)}
               className="flex-1 h-13 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-white font-extrabold text-base shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 active:scale-[0.97] transition"
             >
-              <span>
-                {step === 2 && geminiStatus !== 'connected'
-                  ? t.onboarding.skipBind
-                  : t.onboarding.next}
-              </span>
+              <span>{t.onboarding.next}</span>
               <ArrowRight className="w-5 h-5" />
             </button>
           ) : (
             <button
               type="button"
-              onClick={() => completeOnboarding(selectedStart)}
+              onClick={() => finish(selectedStart)}
               className="flex-1 h-13 rounded-2xl bg-gradient-to-r from-indigo-600 to-emerald-500 text-white font-extrabold text-base shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 active:scale-[0.97] transition"
             >
               <span>

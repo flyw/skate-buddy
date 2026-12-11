@@ -1,21 +1,33 @@
-import { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   Check,
+  CheckCircle2,
   ExternalLink,
   RotateCcw,
   Sparkles,
   WifiOff,
 } from 'lucide-react';
-import { useSkatingStore } from '../../store/useSkatingStore';
-import { triggerHaptic } from '../../utils/audio';
+import { getDrillMeta, getModuleCheckpoints } from '../../data/checkpoints';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
+import { useProgressStore } from '../../store/ProgressContext';
+import { useTimerStore } from '../../store/TimerContext';
+import type { StepCheckpoint } from '../../types/skating';
+import { playPassChime, triggerHaptic } from '../../utils/audio';
+import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { DualCoachCard } from './DualCoachCard';
-import { PoseAnalyzer } from './PoseAnalyzer';
 import { TechniqueCanvas } from './TechniqueCanvas';
+
+const PoseAnalyzer = React.lazy(() =>
+  import('./PoseAnalyzer').then((m) => ({ default: m.PoseAnalyzer }))
+);
 
 export function StepLearn() {
   const {
     state,
+    locale,
     t,
     l1Modules,
     coaching,
@@ -23,21 +35,22 @@ export function StepLearn() {
     activeModuleIdx,
     learnStageMode,
     setLearnStageMode,
+    activeCheckpointIdx,
+    setActiveCheckpointIdx,
     selectModule,
     selectL1Hotspot,
     selectLessonVideo,
-    holdTimerSec,
-    isHoldRunning,
-    toggleHoldTimer,
-    resetHoldTimer,
     incL1LiftCount,
     resetL1LiftCount,
-  } = useSkatingStore();
+    markCheckpointPassed,
+    markDrillDone,
+    showToast,
+  } = useProgressStore();
+  const { speakCoachLine } = useCoachVoiceStore();
+  const { holdTimerSec, isHoldRunning, toggleHoldTimer, resetHoldTimer } = useTimerStore();
 
   const [lockedStepIdx, setLockedStepIdx] = useState<number | null>(null);
-  const [isOnline] = useState(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
+  const isOnline = useOnlineStatus();
 
   const isL1 = currentLesson.id === 1;
   const doneDrills = state.completedDrills[currentLesson.id] || [];
@@ -46,18 +59,77 @@ export function StepLearn() {
   const activeDrill = currentLesson.drills[activeModuleIdx] || currentLesson.drills[0];
   const isCurrentModuleDone = activeDrill ? doneDrills.includes(activeDrill.id) : false;
 
+  const checkpoints = useMemo(
+    () => getModuleCheckpoints(currentLesson, activeModuleIdx, locale),
+    [currentLesson, activeModuleIdx, locale]
+  );
+  const drillMeta = useMemo(
+    () => getDrillMeta(currentLesson, activeModuleIdx, locale),
+    [currentLesson, activeModuleIdx, locale]
+  );
+
+  const moduleKey = `${currentLesson.id}-${activeModuleIdx}`;
+  const passedCheckpoints = state.completedCheckpoints[moduleKey] || [];
+  const activeCheckpoint = checkpoints[activeCheckpointIdx] || checkpoints[0];
+
   useEffect(() => {
     setLockedStepIdx(null);
   }, [currentLesson.id, activeModuleIdx]);
 
-  const animType = isL1 ? activeL1Mod.animType : currentLesson.animType;
-  const animTitle = isL1 ? activeL1Mod.title : t.learn.animTitleDefault;
-  const animDuration = isL1 ? activeL1Mod.duration : undefined;
-  const animCaption = isL1 ? activeL1Mod.caption : currentLesson.animCaption;
+  // Sync animation step lock with active checkpoint when in checkpoint flow
+  useEffect(() => {
+    if (activeCheckpoint && learnStageMode === 'anim') {
+      setLockedStepIdx(activeCheckpoint.stepIdx);
+    }
+  }, [activeCheckpoint, learnStageMode]);
 
-  const coachScript = isL1
-    ? coaching.L1_MODULE_COACHING[activeL1Mod.id] || coaching.L1_MODULE_COACHING.m1
-    : coaching.LESSON_COACHING[currentLesson.id] || coaching.LESSON_COACHING[1];
+  const handleCheckpointPassed = (cp: StepCheckpoint) => {
+    markCheckpointPassed(moduleKey, cp.id);
+    const nextIdx = checkpoints.findIndex(
+      (c, i) => i > activeCheckpointIdx && !passedCheckpoints.includes(c.id)
+    );
+    if (nextIdx !== -1) {
+      window.setTimeout(() => {
+        setActiveCheckpointIdx(nextIdx);
+      }, 900);
+    } else if (activeDrill) {
+      markDrillDone(currentLesson.id, activeDrill.id);
+      showToast(
+        locale === 'en'
+          ? `🎉 All checkpoints passed! Module checked in!`
+          : `🎉 本组分解动作全部通关，已自动打卡！`
+      );
+    }
+  };
+
+  const handleManualPassCheckpoint = (cp: StepCheckpoint) => {
+    playPassChime();
+    triggerHaptic(24);
+    speakCoachLine(cp.voicePass, true);
+    handleCheckpointPassed(cp);
+  };
+
+  const animType = isL1 ? activeL1Mod.animType : currentLesson.animType;
+  const animTitle = isL1
+    ? activeL1Mod.title
+    : `${activeDrill?.title.replace(/（.*）$|\s*\(.*\)$/, '') || t.learn.animTitleDefault}`;
+  const animDuration = isL1
+    ? activeL1Mod.duration
+    : locale === 'en'
+      ? `${drillMeta.durationMin} min`
+      : `${drillMeta.durationMin} 分钟`;
+  const animCaption = isL1 ? activeL1Mod.caption : drillMeta.coachTip;
+
+  const coachScript = useMemo(() => {
+    if (isL1) {
+      return coaching.L1_MODULE_COACHING[activeL1Mod.id] || coaching.L1_MODULE_COACHING.m1;
+    }
+    const base = coaching.LESSON_COACHING[currentLesson.id] || coaching.LESSON_COACHING[1];
+    return {
+      ...base,
+      learnerCue: `${drillMeta.coachTip} ${base.learnerCue}`,
+    };
+  }, [isL1, coaching, activeL1Mod.id, currentLesson.id, drillMeta.coachTip]);
 
   const videos = currentLesson.videos;
   const safeVideoIdx = state.activeVideoIdx < videos.length ? state.activeVideoIdx : 0;
@@ -85,8 +157,8 @@ export function StepLearn() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className={`text-[10px] font-bold ${
-                        active ? 'text-cyan-300' : 'text-slate-400'
+                      className={`text-[11px] font-bold ${
+                        active ? 'text-cyan-300' : 'text-slate-500'
                       }`}
                     >
                       {t.learn.modulePrefix} {idx + 1} · {m.duration}
@@ -105,12 +177,13 @@ export function StepLearn() {
               const active = idx === activeModuleIdx;
               const done = doneDrills.includes(d.id);
               const shortName = d.title.replace(/（.*）$|\s*\(.*\)$/, '');
+              const meta = getDrillMeta(currentLesson, idx, locale);
               return (
                 <button
                   key={d.id}
                   type="button"
                   onClick={() => selectModule(idx)}
-                  className={`shrink-0 max-w-[165px] px-3.5 py-2 rounded-2xl text-left transition active:scale-95 ${
+                  className={`shrink-0 max-w-[175px] px-3.5 py-2 rounded-2xl text-left transition active:scale-95 ${
                     active
                       ? 'bg-slate-900 text-white shadow-sm'
                       : 'bg-white text-slate-700 shadow-[0_1px_6px_rgba(15,23,42,0.04)]'
@@ -118,11 +191,11 @@ export function StepLearn() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className={`text-[10px] font-bold ${
-                        active ? 'text-cyan-300' : 'text-slate-400'
+                      className={`text-[11px] font-bold ${
+                        active ? 'text-cyan-300' : 'text-slate-500'
                       }`}
                     >
-                      {t.learn.modulePrefix} {idx + 1}
+                      {t.learn.modulePrefix} {idx + 1} · {meta.durationMin}m
                     </span>
                     {done && (
                       <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
@@ -178,14 +251,19 @@ export function StepLearn() {
         </div>
 
         {learnStageMode === 'anim' && (
-          <TechniqueCanvas
-            animType={animType}
-            l1ActiveHotspot={state.l1ActiveHotspot}
-            lockedStepIdx={lockedStepIdx}
-            title={animTitle}
-            durationBadge={animDuration}
-            caption={animCaption}
-          />
+          <ErrorBoundary
+            fallbackTitle={locale === 'en' ? 'Animation render error' : '动画渲染异常'}
+            fallbackAction={locale === 'en' ? 'Reload' : '重试'}
+          >
+            <TechniqueCanvas
+              animType={animType}
+              l1ActiveHotspot={state.l1ActiveHotspot}
+              lockedStepIdx={lockedStepIdx}
+              title={animTitle}
+              durationBadge={animDuration}
+              caption={animCaption}
+            />
+          </ErrorBoundary>
         )}
 
         {learnStageMode === 'video' && (
@@ -228,28 +306,140 @@ export function StepLearn() {
                 <div className="p-6 rounded-2xl bg-white/5 text-center space-y-2">
                   <WifiOff className="w-7 h-7 text-slate-400 mx-auto" />
                   <div className="text-sm font-bold text-white">{t.learn.offlineTitle}</div>
-                  <p className="text-xs text-slate-400">{t.learn.offlineVideoDesc}</p>
+                  <p className="text-xs text-slate-300">{t.learn.offlineVideoDesc}</p>
                 </div>
               ))}
 
             {activeVideo && (
               <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
                 <span className="truncate">{activeVideo.title}</span>
-                <a
-                  href={`https://www.youtube.com/watch?v=${activeVideo.id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0 inline-flex items-center gap-1 text-cyan-300 font-bold"
-                >
-                  <span>YouTube</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+                <div className="flex items-center gap-2 shrink-0">
+                  {locale === 'zh' && (
+                    <a
+                      href={`https://search.bilibili.com/all?keyword=${encodeURIComponent(
+                        `儿童轮滑 ${activeVideo.tab}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-pink-300 font-bold"
+                    >
+                      <span>B站搜同款</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  <a
+                    href={`https://www.youtube.com/watch?v=${activeVideo.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-cyan-300 font-bold"
+                  >
+                    <span>YouTube</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
               </div>
             )}
           </div>
         )}
 
-        {learnStageMode === 'ai' && <PoseAnalyzer />}
+        {learnStageMode === 'ai' && (
+          <ErrorBoundary
+            fallbackTitle={locale === 'en' ? 'AI Camera failed to start' : 'AI 镜头初始化异常'}
+            fallbackAction={locale === 'en' ? 'Reload' : '重试'}
+          >
+            <Suspense
+              fallback={
+                <div className="py-10 text-center text-xs text-slate-300">
+                  {locale === 'en' ? 'Loading AI Pose Engine...' : '正在加载 AI 姿态引擎…'}
+                </div>
+              }
+            >
+              <PoseAnalyzer
+                checkpoints={checkpoints}
+                activeCheckpointIdx={activeCheckpointIdx}
+                onCheckpointPassed={handleCheckpointPassed}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+      </section>
+
+      {/* Micro-Step AI Checkpoint Progression Card (Works in both AI Lens & Offline Mode) */}
+      <section className="app-card p-4 space-y-3 border border-indigo-100">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-xs font-extrabold text-indigo-700">
+            {locale === 'en'
+              ? `Step Checkpoints (${passedCheckpoints.length}/${checkpoints.length})`
+              : `动作分解 AI 闯关 (${passedCheckpoints.length}/${checkpoints.length})`}
+          </div>
+          {learnStageMode !== 'ai' && (
+            <button
+              type="button"
+              onClick={() => setLearnStageMode('ai')}
+              className="px-2.5 py-1 rounded-full bg-cyan-50 text-cyan-800 text-[11px] font-extrabold inline-flex items-center gap-1 active:scale-95"
+            >
+              <Camera className="w-3 h-3" />
+              <span>{locale === 'en' ? 'Open AI Lens' : '开 AI 镜头判过'}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          {checkpoints.map((cp, idx) => {
+            const passed = passedCheckpoints.includes(cp.id);
+            const isActive = idx === activeCheckpointIdx;
+            return (
+              <div
+                key={cp.id}
+                onClick={() => setActiveCheckpointIdx(idx)}
+                className={`p-3 rounded-2xl border transition cursor-pointer ${
+                  isActive
+                    ? 'bg-indigo-50/80 border-indigo-300'
+                    : passed
+                      ? 'bg-emerald-50/60 border-emerald-200'
+                      : 'bg-slate-50 border-slate-100'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <span
+                      className={`w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 ${
+                        passed
+                          ? 'bg-emerald-500 text-white'
+                          : isActive
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {passed ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-extrabold text-slate-900">
+                        {cp.title}
+                      </div>
+                      <div className="text-xs text-slate-600 mt-0.5 leading-snug">
+                        {cp.passRule}
+                      </div>
+                    </div>
+                  </div>
+                  {!passed && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleManualPassCheckpoint(cp);
+                      }}
+                      className="shrink-0 px-2.5 py-1 rounded-full bg-white border border-indigo-200 text-indigo-700 text-[11px] font-extrabold inline-flex items-center gap-1 active:scale-95"
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>{locale === 'en' ? 'Pass' : '过关'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {/* Dual-Role Coach Guidance */}
@@ -267,14 +457,14 @@ export function StepLearn() {
               className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                 isCurrentModuleDone
                   ? 'bg-emerald-100 text-emerald-700'
-                  : 'bg-slate-100 text-slate-500'
+                  : 'bg-slate-100 text-slate-600'
               }`}
             >
               {isCurrentModuleDone ? t.learn.checkedBadge : t.learn.autoBadge}
             </span>
           </div>
           <div className="text-sm font-extrabold text-slate-900">{activeDrill.title}</div>
-          <p className="text-xs text-slate-600 leading-relaxed">{activeDrill.detail}</p>
+          <p className="text-xs text-slate-700 leading-relaxed">{activeDrill.detail}</p>
         </section>
       )}
 
@@ -283,7 +473,7 @@ export function StepLearn() {
         <section className="app-card p-4 space-y-3">
           {activeL1Mod.id === 'm2' && activeL1Mod.hotspots ? (
             <>
-              <div className="text-xs font-bold text-slate-500">{t.learn.clickHotspot}</div>
+              <div className="text-xs font-bold text-slate-600">{t.learn.clickHotspot}</div>
               <div className="grid grid-cols-2 gap-2">
                 {activeL1Mod.hotspots.map((h) => {
                   const isAct = h.id === state.l1ActiveHotspot;
@@ -295,7 +485,7 @@ export function StepLearn() {
                       className={`min-h-11 px-3 py-2 rounded-2xl text-xs font-bold text-left transition active:scale-95 ${
                         isAct
                           ? 'bg-cyan-50 text-cyan-900 ring-2 ring-cyan-400'
-                          : 'bg-slate-50 text-slate-600'
+                          : 'bg-slate-50 text-slate-700'
                       }`}
                     >
                       {h.label}
@@ -353,7 +543,7 @@ export function StepLearn() {
             activeL1Mod.steps && (
               <>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs font-bold text-slate-500">{t.learn.clickStepSync}</div>
+                  <div className="text-xs font-bold text-slate-600">{t.learn.clickStepSync}</div>
                   {lockedStepIdx !== null && (
                     <button
                       type="button"
@@ -433,7 +623,7 @@ export function StepLearn() {
 
       {/* Core Cues */}
       <section className="space-y-2">
-        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">
+        <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider px-1">
           {t.learn.cuesTitle}
         </h3>
         <div className="app-card p-4 space-y-2.5">
@@ -459,12 +649,12 @@ export function StepLearn() {
                 <span>{m.mistake}</span>
               </div>
               {m.consequence && (
-                <div className="text-slate-500 text-xs pl-5.5">
+                <div className="text-slate-600 text-xs pl-5.5">
                   {t.learn.consequence}
                   {m.consequence}
                 </div>
               )}
-              <div className="text-slate-700 text-xs sm:text-sm pl-5.5 leading-relaxed">
+              <div className="text-slate-800 text-xs sm:text-sm pl-5.5 leading-relaxed">
                 <span className="font-bold text-emerald-700">{t.learn.fix}</span>
                 {m.fix}
               </div>

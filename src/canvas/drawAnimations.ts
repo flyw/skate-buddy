@@ -157,12 +157,11 @@ export function renderAnimationFrame({
   animTime,
   l1ActiveHotspot,
   lockedStepIdx,
-  locale = 'en',
+  locale: _locale = 'en',
 }: RenderFrameParams): string {
-  const isEn = locale === 'en';
   const cx = w / 2;
   const cy = h / 2;
-  let phaseText = isEn ? 'Ready Stance' : '准备姿势';
+  let phaseText: string;
 
   ctx.clearRect(0, 0, w, h);
 

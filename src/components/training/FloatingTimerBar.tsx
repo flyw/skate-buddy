@@ -4,6 +4,7 @@ import { useSkatingStore } from '../../store/useSkatingStore';
 import type { TimerPhase } from '../../types/skating';
 
 export function FloatingTimerBar() {
+  const { locale } = useSkatingStore();
   const {
     timerPhases,
     timerPhase,
@@ -121,7 +122,15 @@ export function FloatingTimerBar() {
                   ? 'bg-amber-500 text-white'
                   : 'bg-cyan-400 text-slate-950'
               }`}
-              aria-label={isTimerRunning ? '暂停计时' : '继续计时'}
+              aria-label={
+                isTimerRunning
+                  ? locale === 'en'
+                    ? 'Pause timer'
+                    : '暂停计时'
+                  : locale === 'en'
+                    ? 'Resume timer'
+                    : '继续计时'
+              }
             >
               {isTimerRunning ? (
                 <Pause className="w-4 h-4" />
@@ -134,7 +143,7 @@ export function FloatingTimerBar() {
               type="button"
               onClick={resetTimer}
               className="w-8 h-8 rounded-full bg-white/10 text-slate-200 flex items-center justify-center active:scale-90 transition"
-              aria-label="重置计时"
+              aria-label={locale === 'en' ? 'Reset timer' : '重置计时'}
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -146,8 +155,8 @@ export function FloatingTimerBar() {
                 setMinimized(true);
               }}
               className="w-8 h-8 rounded-full bg-white/10 text-slate-200 flex items-center justify-center active:scale-90 transition"
-              aria-label="最小化计时条"
-              title="收起为角落胶囊"
+              aria-label={locale === 'en' ? 'Minimize timer' : '最小化计时条'}
+              title={locale === 'en' ? 'Minimize to corner pill' : '收起为角落胶囊'}
             >
               <Minimize2 className="w-3.5 h-3.5" />
             </button>
@@ -159,7 +168,7 @@ export function FloatingTimerBar() {
                 hideTimer();
               }}
               className="w-8 h-8 rounded-full bg-white/10 text-slate-300 flex items-center justify-center active:scale-90 transition"
-              aria-label="关闭计时器"
+              aria-label={locale === 'en' ? 'Close timer' : '关闭计时器'}
             >
               <X className="w-3.5 h-3.5" />
             </button>

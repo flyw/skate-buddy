@@ -5,14 +5,14 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
-  Compass,
   Flame,
   MapPin,
   Play,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { useSkatingStore } from '../../store/useSkatingStore';
+import { useProgressStore } from '../../store/ProgressContext';
+import { useTimerStore } from '../../store/TimerContext';
 import { BottomSheet } from '../ui/BottomSheet';
 
 export function TodayHomeView() {
@@ -27,15 +27,12 @@ export function TodayHomeView() {
     selectLesson,
     setActiveTab,
     setLearnStageMode,
-    reopenOnboarding,
-    isTimerRunning,
-    remainingSeconds,
-  } = useSkatingStore();
+  } = useProgressStore();
+  const { isTimerRunning, remainingSeconds, timerPhase } = useTimerStore();
 
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const doneCount = state.completedLessons.length;
-  const totalPct = Math.round((doneCount / lessons.length) * 100);
   const doneDrills = state.completedDrills[currentLesson.id] || [];
   const lessonDone = state.completedLessons.includes(currentLesson.id);
 
@@ -46,44 +43,34 @@ export function TodayHomeView() {
 
   const lessonPill =
     locale === 'en' ? `L${currentLesson.id}` : `第 ${currentLesson.id} 课`;
+  const childName = state.childProfile?.name?.trim();
+  const childAvatar = state.childProfile?.avatar || '🐧';
 
   return (
     <div className="space-y-5 animate-pop">
-      {/* Native iOS Large Title Bar */}
+      {/* Clean iOS Large Title Bar (removed redundant onboarding & profile %) */}
       <div className="flex items-center justify-between pt-2 px-1">
         <div>
-          <div className="text-xs font-semibold text-slate-500">{t.brandSub}</div>
+          <div className="text-xs font-semibold text-slate-600">
+            {childName
+              ? locale === 'en'
+                ? `${childAvatar} Ready to skate, ${childName}?`
+                : `${childAvatar} ${childName}，今天一起滑行吧！`
+              : t.brandSub}
+          </div>
           <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-slate-900">
             {t.home.title}
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={reopenOnboarding}
-            className="w-9 h-9 rounded-full bg-white shadow-[0_2px_8px_rgba(15,23,42,0.06)] flex items-center justify-center text-slate-600 active:scale-95 transition"
-            aria-label="Onboarding"
-          >
-            <Compass className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            className="h-9 px-3 rounded-full bg-white shadow-[0_2px_8px_rgba(15,23,42,0.06)] flex items-center gap-1 text-xs font-bold text-slate-800 active:scale-95 transition"
-          >
-            <span>{lessonPill}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('profile')}
-            className="w-9 h-9 rounded-full bg-white shadow-[0_2px_8px_rgba(15,23,42,0.06)] flex items-center justify-center text-[11px] font-extrabold text-indigo-600 active:scale-95 transition"
-            aria-label={t.home.totalProgress}
-          >
-            {totalPct}%
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setPickerOpen(true)}
+          className="h-9 px-3.5 rounded-full bg-white shadow-[0_2px_8px_rgba(15,23,42,0.06)] flex items-center gap-1.5 text-xs font-bold text-slate-800 active:scale-95 transition"
+        >
+          <span>{lessonPill}</span>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+        </button>
       </div>
 
       {/* Hero Workout Card */}
@@ -154,13 +141,13 @@ export function TodayHomeView() {
             >
               <ShieldCheck className="w-5 h-5" />
             </div>
-            <span className="text-xs font-extrabold text-slate-400 tabular-nums">
+            <span className="text-xs font-extrabold text-slate-500 tabular-nums">
               {safetyCount}/{safetyItems.length}
             </span>
           </div>
           <div>
             <div className="text-sm font-extrabold text-slate-900">{t.home.safetyTitle}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
+            <div className="text-xs text-slate-600 mt-0.5">
               {safetyAllDone ? t.home.safetyReady : t.home.safetyTodo}
             </div>
           </div>
@@ -170,19 +157,27 @@ export function TodayHomeView() {
           type="button"
           onClick={() => {
             setLearnStageMode('anim');
-            openSession('learn');
+            openSession('learn', 0);
           }}
-          className="app-card p-4 text-left active:scale-[0.97] transition space-y-2.5"
+          className={`app-card p-4 text-left active:scale-[0.97] transition space-y-2.5 ${
+            isTimerRunning && timerPhase === 'core' ? 'ring-2 ring-indigo-500' : ''
+          }`}
         >
           <div className="flex items-center justify-between">
             <div className="w-9 h-9 rounded-xl bg-cyan-100 text-cyan-700 flex items-center justify-center">
               <Sparkles className="w-5 h-5" />
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-300" />
+            {isTimerRunning && timerPhase === 'core' ? (
+              <span className="text-xs font-extrabold text-indigo-600 tabular-nums">
+                {mins}:{secs}
+              </span>
+            ) : (
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            )}
           </div>
           <div>
             <div className="text-sm font-extrabold text-slate-900">{t.home.learnTitle}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">{t.home.learnSub}</div>
+            <div className="text-xs text-slate-600 mt-0.5">{t.home.learnSub}</div>
           </div>
         </button>
 
@@ -192,50 +187,50 @@ export function TodayHomeView() {
             setLearnStageMode('ai');
             openSession('learn');
           }}
-          className={`app-card p-4 text-left active:scale-[0.97] transition space-y-2.5 ${
-            isTimerRunning ? 'ring-2 ring-indigo-500' : ''
-          }`}
+          className="app-card p-4 text-left active:scale-[0.97] transition space-y-2.5"
         >
           <div className="flex items-center justify-between">
             <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
               <Camera className="w-5 h-5" />
             </div>
-            {isTimerRunning ? (
-              <span className="text-xs font-extrabold text-indigo-600 tabular-nums">
-                {mins}:{secs}
-              </span>
-            ) : (
-              <ChevronRight className="w-4 h-4 text-slate-300" />
-            )}
+            <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
           <div>
             <div className="text-sm font-extrabold text-slate-900">{t.home.aiTitle}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">{t.home.aiSub}</div>
+            <div className="text-xs text-slate-600 mt-0.5">{t.home.aiSub}</div>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('toolkit')}
-          className="app-card p-4 text-left active:scale-[0.97] transition space-y-2.5"
+          className={`app-card p-4 text-left active:scale-[0.97] transition space-y-2.5 ${
+            isTimerRunning && timerPhase !== 'core' ? 'ring-2 ring-rose-500' : ''
+          }`}
         >
           <div className="flex items-center justify-between">
             <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
               <Flame className="w-5 h-5" />
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-300" />
+            {isTimerRunning && timerPhase !== 'core' ? (
+              <span className="text-xs font-extrabold text-rose-600 tabular-nums">
+                {mins}:{secs}
+              </span>
+            ) : (
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            )}
           </div>
           <div>
             <div className="text-sm font-extrabold text-slate-900">{t.home.gearTitle}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">{t.home.gearSub}</div>
+            <div className="text-xs text-slate-600 mt-0.5">{t.home.gearSub}</div>
           </div>
         </button>
       </section>
 
-      {/* iOS Grouped Drills Preview */}
+      {/* Grouped Drills Preview — directly opens clicked moduleIdx */}
       <section className="space-y-2">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+          <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
             {t.home.lessonDrills} ({doneDrills.length}/{currentLesson.drills.length})
           </h3>
           <button
@@ -248,13 +243,13 @@ export function TodayHomeView() {
         </div>
 
         <div className="app-card divide-y divide-slate-100 overflow-hidden">
-          {currentLesson.drills.map((d) => {
+          {currentLesson.drills.map((d, idx) => {
             const checked = doneDrills.includes(d.id);
             return (
               <button
                 key={d.id}
                 type="button"
-                onClick={() => openSession('learn')}
+                onClick={() => openSession('learn', idx)}
                 className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-slate-50 transition"
               >
                 <span
@@ -273,7 +268,7 @@ export function TodayHomeView() {
                 >
                   {d.title}
                 </span>
-                <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>
             );
           })}
@@ -292,7 +287,7 @@ export function TodayHomeView() {
             const weekLessons = lessons.filter((l) => l.week === w);
             return (
               <div key={w} className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-400 px-1">
+                <div className="text-xs font-bold text-slate-500 px-1">
                   {weekLessons[0].weekTitle}
                 </div>
                 <div className="bg-slate-50 rounded-2xl divide-y divide-slate-200/60 overflow-hidden">
@@ -326,7 +321,7 @@ export function TodayHomeView() {
                           <div className="text-sm font-bold text-slate-900 truncate">
                             {l.title.replace(/^(第 \d+ 课：|Lesson \d+: )/, '')}
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate">{l.venue}</div>
+                          <div className="text-[11px] text-slate-600 truncate">{l.venue}</div>
                         </div>
                         {isActive && (
                           <span className="text-[11px] font-bold text-indigo-600 shrink-0">

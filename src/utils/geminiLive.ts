@@ -2,7 +2,10 @@ import type { Locale } from '../types/skating';
 
 export const AI_STUDIO_KEY_STORAGE = 'gemini_aistudio_api_key';
 
-const GEMINI_LIVE_MODEL = 'models/gemini-4-live';
+const GEMINI_LIVE_MODEL =
+  (import.meta.env?.VITE_GEMINI_LIVE_MODEL as string | undefined) || 'models/gemini-4-live';
+const GEMINI_LIVE_VOICE =
+  (import.meta.env?.VITE_GEMINI_LIVE_VOICE as string | undefined) || 'Fola';
 const WS_ENDPOINT =
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
@@ -10,6 +13,7 @@ export type GeminiLiveStatus = 'disconnected' | 'connecting' | 'connected' | 'er
 
 type StatusListener = (status: GeminiLiveStatus, errorMsg?: string) => void;
 type SpeakingListener = (speaking: boolean) => void;
+type TranscriptListener = (text: string) => void;
 
 function getCoachSystemInstruction(locale: Locale): string {
   if (locale === 'en') {
@@ -17,13 +21,39 @@ function getCoachSystemInstruction(locale: Locale): string {
 Rules:
 1. Speak in natural, conversational English like an encouraging outdoor coach. Never read punctuation marks aloud.
 2. When asked to broadcast a guidance segment, deliver all points, steps, cues, and mistake fixes clearly and smoothly without omitting information.
-3. When receiving live camera frames and pose angles, give concise (1–3 sentences) feedback on both the child's posture (knee bend, forward lean, arm balance, gear) and the parent's spotting, highlighting the top fix with encouragement.`;
+3. When receiving live camera frames, pose angles, or parent voice questions, give concise (1–3 sentences) feedback on both the child's posture (knee bend, forward lean, arm balance, gear) and the parent's spotting, highlighting the top fix with encouragement.`;
   }
   return `你是一位专业、温柔又有活力的亲子单排轮滑私教，同时指导「宝贝（学习者）」和「家长（辅助者）」。
 要求：
 1. 用自然口语化的中文回复，语气像真人在公园现场带练一样亲切，不要念出标点符号。
 2. 当收到“请用教练语气直接播报”的指令时，把给出的全部要点、步骤拆解、动作要领和避坑提醒完整、连贯、清晰地讲出来，不要随意删减信息。
-3. 当收到视频画面和姿态角度数据时，简短有力（1～3 句）地同时观察宝贝动作（膝盖弯曲、前倾、双手平衡、护具）和家长辅助方式（有没有拽手腕、站位是否安全），指出最关键的一点并给予鼓励。`;
+3. 当收到视频画面、姿态角度或家长语音提问时，简短有力（1～3 句）地同时观察宝贝动作（膝盖弯曲、前倾、双手平衡、护具）和家长辅助方式（有没有拽手腕、站位是否安全），指出最关键的一点并给予鼓励。`;
+}
+
+function getErrText(
+  locale: Locale,
+  kind: 'emptyKey' | 'timeout' | 'wsError' | 'wsClosed' | 'wsCreate',
+  code?: number
+): string {
+  const isEn = locale === 'en';
+  switch (kind) {
+    case 'emptyKey':
+      return isEn ? 'Please enter AI Studio API Key' : '请先输入 AI Studio API Key';
+    case 'timeout':
+      return isEn
+        ? 'Connection timed out. Check your network or API Key.'
+        : '连接超时，请检查网络或 API Key 是否有效';
+    case 'wsError':
+      return isEn
+        ? 'Unable to connect to Gemini Live. Verify network or API Key permissions.'
+        : '无法连接到 Gemini Live，请确认网络或 API Key 权限';
+    case 'wsClosed':
+      return isEn
+        ? `Connection closed (${code ?? 0}). Please check your AI Studio Key.`
+        : `连接被关闭 (${code ?? 0})，请检查 AI Studio Key 是否有效`;
+    case 'wsCreate':
+      return isEn ? 'Failed to create WebSocket connection' : '创建 WebSocket 连接失败';
+  }
 }
 
 export function loadStoredApiKey(): string {
@@ -47,12 +77,31 @@ export function saveStoredApiKey(key: string): void {
   }
 }
 
+function pcmFloatToBase64Int16(input: Float32Array, inputSampleRate: number): string {
+  const targetRate = 16000;
+  const ratio = inputSampleRate / targetRate;
+  const outLength = Math.max(1, Math.floor(input.length / ratio));
+  const bytes = new Uint8Array(outLength * 2);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < outLength; i++) {
+    const idx = Math.min(input.length - 1, Math.floor(i * ratio));
+    const clamped = Math.max(-1, Math.min(1, input[idx]));
+    view.setInt16(i * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return window.btoa(binary);
+}
+
 class GeminiLiveClient {
   private ws: WebSocket | null = null;
   private status: GeminiLiveStatus = 'disconnected';
   private lastError = '';
   private listeners = new Set<StatusListener>();
   private speakingListeners = new Set<SpeakingListener>();
+  private transcriptListeners = new Set<TranscriptListener>();
   private isSpeakingState = false;
   private audioCtx: AudioContext | null = null;
   private nextPlayTime = 0;
@@ -63,7 +112,16 @@ class GeminiLiveClient {
   private awaitingTurnComplete = false;
   private mutedUntilNextTurn = false;
   private fallbackPumpTimer: number | null = null;
+  private reconnectTimer: number | null = null;
+  private reconnectAttempts = 0;
+  private intentionalDisconnect = false;
+  private lastApiKey = '';
   private currentLocale: Locale = 'en';
+
+  // Push-to-Talk microphone capture state
+  private micStream: MediaStream | null = null;
+  private micProcessor: ScriptProcessorNode | null = null;
+  private micSource: MediaStreamAudioSourceNode | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -71,6 +129,12 @@ class GeminiLiveClient {
         this.ensureAudioCtx();
       };
       window.addEventListener('pointerdown', unlock, { passive: true, once: true });
+      window.addEventListener('online', () => {
+        if (!this.intentionalDisconnect && this.lastApiKey && !this.isConnected()) {
+          this.reconnectAttempts = 0;
+          void this.connect(this.lastApiKey, this.currentLocale);
+        }
+      });
     }
   }
 
@@ -79,7 +143,7 @@ class GeminiLiveClient {
     if (!this.audioCtx) {
       const Ctx =
         window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (Ctx) {
         this.audioCtx = new Ctx({ sampleRate: 24000 });
       }
@@ -110,6 +174,13 @@ class GeminiLiveClient {
     };
   }
 
+  subscribeTranscript(listener: TranscriptListener): () => void {
+    this.transcriptListeners.add(listener);
+    return () => {
+      this.transcriptListeners.delete(listener);
+    };
+  }
+
   subscribe(listener: StatusListener): () => void {
     this.listeners.add(listener);
     listener(this.status, this.lastError);
@@ -131,6 +202,28 @@ class GeminiLiveClient {
       window.clearTimeout(this.fallbackPumpTimer);
       this.fallbackPumpTimer = null;
     }
+  }
+
+  private clearReconnectTimer() {
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private scheduleReconnect() {
+    if (this.intentionalDisconnect || !this.lastApiKey) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (this.reconnectAttempts >= 3) return;
+
+    this.clearReconnectTimer();
+    const delayMs = Math.min(8000, 1000 * Math.pow(2, this.reconnectAttempts));
+    this.reconnectAttempts += 1;
+    this.reconnectTimer = window.setTimeout(() => {
+      if (!this.intentionalDisconnect && this.lastApiKey && !this.isConnected()) {
+        void this.connect(this.lastApiKey, this.currentLocale);
+      }
+    }, delayMs);
   }
 
   private stopCurrentSourcesOnly(): void {
@@ -165,7 +258,6 @@ class GeminiLiveClient {
 
   private checkFinishSpeaking() {
     if (this.activeSources.length === 0 && this.segmentQueue.length > 0) {
-      // Fallback: if audio finished playing and queue still has items but turnComplete was delayed/missed
       this.clearFallbackTimer();
       this.fallbackPumpTimer = window.setTimeout(() => {
         if (this.activeSources.length === 0 && this.segmentQueue.length > 0) {
@@ -235,6 +327,9 @@ class GeminiLiveClient {
   }
 
   disconnect(): void {
+    this.intentionalDisconnect = true;
+    this.clearReconnectTimer();
+    this.stopMicInput();
     this.stopAudio();
     this.connectPromise = null;
     if (this.ws) {
@@ -251,7 +346,7 @@ class GeminiLiveClient {
   connect(apiKey: string, locale: Locale = 'en'): Promise<boolean> {
     const trimmed = apiKey.trim();
     if (!trimmed) {
-      this.setStatus('error', locale === 'en' ? 'Please enter AI Studio API Key' : '请先输入 AI Studio API Key');
+      this.setStatus('error', getErrText(locale, 'emptyKey'));
       return Promise.resolve(false);
     }
 
@@ -263,8 +358,10 @@ class GeminiLiveClient {
       return this.connectPromise;
     }
 
+    this.lastApiKey = trimmed;
     this.currentLocale = locale;
     this.disconnect();
+    this.intentionalDisconnect = false;
     this.setStatus('connecting');
     this.ensureAudioCtx();
 
@@ -283,7 +380,7 @@ class GeminiLiveClient {
       const timeoutId = window.setTimeout(() => {
         if (!settled) {
           this.ws?.close();
-          finish(false, '连接超时，请检查网络或 API Key 是否有效');
+          finish(false, getErrText(locale, 'timeout'));
         }
       }, 10000);
 
@@ -304,7 +401,7 @@ class GeminiLiveClient {
                 speechConfig: {
                   voiceConfig: {
                     prebuiltVoiceConfig: {
-                      voiceName: 'Fola',
+                      voiceName: GEMINI_LIVE_VOICE,
                     },
                   },
                 },
@@ -333,13 +430,13 @@ class GeminiLiveClient {
 
             if (msg.setupComplete !== undefined) {
               window.clearTimeout(timeoutId);
+              this.reconnectAttempts = 0;
               this.setStatus('connected');
               finish(true);
               return;
             }
 
             if (msg.serverContent?.interrupted) {
-              // Only stop stale playing sources; keep new segmentQueue intact
               this.stopCurrentSourcesOnly();
               return;
             }
@@ -348,6 +445,9 @@ class GeminiLiveClient {
               const parts = msg.serverContent?.modelTurn?.parts;
               if (Array.isArray(parts)) {
                 for (const part of parts) {
+                  if (typeof part?.text === 'string' && part.text.trim()) {
+                    this.transcriptListeners.forEach((cb) => cb(part.text.trim()));
+                  }
                   const inline = part?.inlineData;
                   if (inline?.mimeType?.startsWith('audio/pcm') && inline?.data) {
                     this.enqueuePcm24k(inline.data);
@@ -363,7 +463,6 @@ class GeminiLiveClient {
               this.clearFallbackTimer();
               this.awaitingTurnComplete = false;
               this.mutedUntilNextTurn = false;
-              // Immediately prefetch the next segment in background while current PCM plays
               if (this.segmentQueue.length > 0) {
                 this.pumpNextSegment();
               } else {
@@ -377,24 +476,22 @@ class GeminiLiveClient {
 
         ws.onerror = () => {
           window.clearTimeout(timeoutId);
-          finish(false, '无法连接到 Gemini Live，请确认网络或 API Key 权限');
+          finish(false, getErrText(locale, 'wsError'));
         };
 
         ws.onclose = (ev) => {
           window.clearTimeout(timeoutId);
           this.ws = null;
           if (!settled) {
-            finish(
-              false,
-              ev.reason || `连接被关闭 (${ev.code})，请检查 AI Studio Key 是否有效`
-            );
+            finish(false, ev.reason || getErrText(locale, 'wsClosed', ev.code));
           } else if (this.status === 'connected') {
             this.setStatus('disconnected');
+            this.scheduleReconnect();
           }
         };
       } catch {
         window.clearTimeout(timeoutId);
-        finish(false, '创建 WebSocket 连接失败');
+        finish(false, getErrText(locale, 'wsCreate'));
       }
     });
 
@@ -498,6 +595,95 @@ class GeminiLiveClient {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  async startMicInput(): Promise<boolean> {
+    if (!this.isConnected() || !this.ws) return false;
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return false;
+    this.stopAudio();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
+      this.micStream = stream;
+      const ctx = this.ensureAudioCtx();
+      if (!ctx) {
+        this.stopMicInput();
+        return false;
+      }
+      const source = ctx.createMediaStreamSource(stream);
+      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      processor.onaudioprocess = (ev) => {
+        if (!this.isConnected() || !this.ws) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const b64 = pcmFloatToBase64Int16(input, ctx.sampleRate);
+        try {
+          this.ws.send(
+            JSON.stringify({
+              realtimeInput: {
+                mediaChunks: [
+                  {
+                    mimeType: 'audio/pcm;rate=16000',
+                    data: b64,
+                  },
+                ],
+              },
+            })
+          );
+        } catch {
+          // Ignore send failure while releasing
+        }
+      };
+      source.connect(processor);
+      processor.connect(ctx.destination);
+      this.micSource = source;
+      this.micProcessor = processor;
+      return true;
+    } catch {
+      this.stopMicInput();
+      return false;
+    }
+  }
+
+  stopMicInput(commitTurn = true): void {
+    if (this.micProcessor) {
+      try {
+        this.micProcessor.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.micProcessor = null;
+    }
+    if (this.micSource) {
+      try {
+        this.micSource.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.micSource = null;
+    }
+    if (this.micStream) {
+      this.micStream.getTracks().forEach((t) => t.stop());
+      this.micStream = null;
+    }
+    if (commitTurn && this.isConnected() && this.ws) {
+      try {
+        this.ws.send(
+          JSON.stringify({
+            clientContent: {
+              turnComplete: true,
+            },
+          })
+        );
+      } catch {
+        // Ignore
+      }
     }
   }
 }

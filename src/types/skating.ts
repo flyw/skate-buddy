@@ -25,6 +25,45 @@ export type TrainingStep = 'prep' | 'learn' | 'cooldown' | 'review';
 
 export type NavTab = 'train' | 'curriculum' | 'toolkit' | 'profile';
 
+export type CoachVerbosity = 'full' | 'brief' | 'muted';
+
+export type CheckpointRuleId =
+  | 'kneel_both'
+  | 'single_knee_up'
+  | 'hands_on_thigh_lean'
+  | 'low_v_stance'
+  | 'squat_ready'
+  | 'forward_fall_tuck'
+  | 'weight_shift_lift'
+  | 'hands_on_knees_squat'
+  | 'general_low_stance';
+
+export interface StepCheckpoint {
+  id: string;
+  stepIdx: number;
+  title: string;
+  cameraAngle: 'side' | 'front';
+  voiceIntro: string;
+  passRule: string;
+  ruleId: CheckpointRuleId;
+  holdSeconds: number;
+  voiceFix: string;
+  voicePass: string;
+}
+
+export interface ChildProfile {
+  name: string;
+  avatar: string;
+}
+
+export interface PoseSessionSummary {
+  lessonId: number;
+  date: string;
+  goodRatePct: number;
+  topIssue: string;
+  samples: number;
+}
+
 export interface SafetyItem {
   id: string;
   label: string;
@@ -64,6 +103,9 @@ export interface DrillItem {
   id: string;
   title: string;
   detail: string;
+  durationMin?: number;
+  steps?: string[];
+  coachTip?: string;
 }
 
 export interface MistakeItem {
@@ -91,6 +133,7 @@ export interface Lesson {
 export type LearnStageMode = 'anim' | 'video' | 'ai';
 
 export interface SkatingState {
+  schemaVersion?: number;
   currentLessonId: number;
   l1ActiveModuleIdx: number;
   l1ActiveHotspot: L1HotspotId;
@@ -100,9 +143,15 @@ export interface SkatingState {
   completedLessons: number[];
   completedDrills: Record<number, string[]>;
   completedCriteria: Record<number, number[]>;
+  completedCheckpoints: Record<string, string[]>;
   notes: Record<number, string>;
   safetyChecks: string[];
+  safetyCheckedDate?: string;
   onboardingDone: boolean;
   voiceEnabled?: boolean;
+  coachVerbosity?: CoachVerbosity;
   locale?: Locale;
+  childProfile?: ChildProfile;
+  earnedBadges?: string[];
+  poseSummaries?: Record<number, PoseSessionSummary>;
 }

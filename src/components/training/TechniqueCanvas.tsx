@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { renderAnimationFrame } from '../../canvas/drawAnimations';
-import { useSkatingStore } from '../../store/useSkatingStore';
+import { useProgressStore } from '../../store/ProgressContext';
 import type { AnimType, L1HotspotId } from '../../types/skating';
 import { triggerHaptic } from '../../utils/audio';
 
@@ -14,6 +14,8 @@ interface TechniqueCanvasProps {
   caption: string;
 }
 
+const LOOP_CYCLE_SECONDS = 8;
+
 export function TechniqueCanvas({
   animType,
   l1ActiveHotspot,
@@ -22,40 +24,71 @@ export function TechniqueCanvas({
   durationBadge,
   caption,
 }: TechniqueCanvasProps) {
-  const { locale, t } = useSkatingStore();
+  const { locale, t } = useProgressStore();
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState<1.0 | 0.5>(1.0);
   const [phaseText, setPhaseText] = useState<string>(t.learn.animTitleDefault);
+  const [scrubSec, setScrubSec] = useState<number>(0);
 
   const animTimeRef = useRef(0);
   const lastTsRef = useRef(0);
+  const sizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
   const playingRef = useRef(playing);
   const speedRef = useRef(speed);
   const animTypeRef = useRef(animType);
   const hotspotRef = useRef(l1ActiveHotspot);
   const lockedStepRef = useRef(lockedStepIdx);
   const localeRef = useRef(locale);
+  const lastLabelRef = useRef('');
 
   playingRef.current = playing;
   speedRef.current = speed;
   localeRef.current = locale;
 
+  const drawSingleFrame = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const { w, h } = sizeRef.current;
+    if (!ctx || w <= 0 || h <= 0) return;
+
+    const nextLabel = renderAnimationFrame({
+      ctx,
+      w,
+      h,
+      type: animTypeRef.current,
+      animTime: animTimeRef.current,
+      l1ActiveHotspot: hotspotRef.current,
+      lockedStepIdx: lockedStepRef.current,
+      locale: localeRef.current,
+    });
+    if (nextLabel !== lastLabelRef.current) {
+      lastLabelRef.current = nextLabel;
+      setPhaseText(nextLabel);
+    }
+  }, []);
+
   useEffect(() => {
     animTypeRef.current = animType;
     animTimeRef.current = 0;
-  }, [animType]);
+    setScrubSec(0);
+    drawSingleFrame();
+  }, [animType, drawSingleFrame]);
 
   useEffect(() => {
     hotspotRef.current = l1ActiveHotspot;
-  }, [l1ActiveHotspot]);
+    drawSingleFrame();
+  }, [l1ActiveHotspot, drawSingleFrame]);
 
   useEffect(() => {
     lockedStepRef.current = lockedStepIdx;
-  }, [lockedStepIdx]);
+    drawSingleFrame();
+  }, [lockedStepIdx, drawSingleFrame]);
 
+  // ResizeObserver caches canvas dimensions so rAF never triggers layout thrashing
   useEffect(() => {
     const wrapper = wrapperRef.current;
     const canvas = canvasRef.current;
@@ -65,56 +98,61 @@ export function TechniqueCanvas({
 
     const resize = () => {
       const rect = wrapper.getBoundingClientRect();
+      sizeRef.current = { w: rect.width, h: rect.height };
       const dpr = window.devicePixelRatio || 1;
       canvas.width = rect.width * dpr;
       canvas.height = rect.height * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawSingleFrame();
     };
 
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(wrapper);
 
+    return () => {
+      ro.disconnect();
+    };
+  }, [drawSingleFrame]);
+
+  // Only run rAF when playing and tab is visible
+  useEffect(() => {
+    if (!playing) {
+      drawSingleFrame();
+      return;
+    }
+
     let rafId = 0;
-    let lastLabel = '';
+    let lastScrubSync = 0;
+    lastTsRef.current = 0;
 
     const loop = (ts: number) => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastTsRef.current = 0;
+        rafId = window.requestAnimationFrame(loop);
+        return;
+      }
+
       if (!lastTsRef.current) lastTsRef.current = ts;
       const dt = Math.min((ts - lastTsRef.current) / 1000, 0.1);
       lastTsRef.current = ts;
 
-      if (playingRef.current) {
-        animTimeRef.current += dt * speedRef.current;
-      }
+      animTimeRef.current += dt * speedRef.current;
+      drawSingleFrame();
 
-      const rect = wrapper.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        const nextLabel = renderAnimationFrame({
-          ctx,
-          w: rect.width,
-          h: rect.height,
-          type: animTypeRef.current,
-          animTime: animTimeRef.current,
-          l1ActiveHotspot: hotspotRef.current,
-          lockedStepIdx: lockedStepRef.current,
-          locale: localeRef.current,
-        });
-        if (nextLabel !== lastLabel) {
-          lastLabel = nextLabel;
-          setPhaseText(nextLabel);
-        }
+      if (ts - lastScrubSync > 120) {
+        lastScrubSync = ts;
+        setScrubSec(animTimeRef.current % LOOP_CYCLE_SECONDS);
       }
 
       rafId = window.requestAnimationFrame(loop);
     };
 
     rafId = window.requestAnimationFrame(loop);
-
     return () => {
-      ro.disconnect();
       window.cancelAnimationFrame(rafId);
     };
-  }, []);
+  }, [playing, drawSingleFrame]);
 
   return (
     <div className="space-y-2.5">
@@ -146,9 +184,21 @@ export function TechniqueCanvas({
               setPlaying((p) => !p);
             }}
             className="w-8 h-8 rounded-full bg-cyan-400 text-slate-950 flex items-center justify-center active:scale-90 transition"
-            aria-label={playing ? '暂停' : '播放'}
+            aria-label={
+              playing
+                ? locale === 'en'
+                  ? 'Pause animation'
+                  : '暂停动画'
+                : locale === 'en'
+                  ? 'Play animation'
+                  : '播放动画'
+            }
           >
-            {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+            {playing ? (
+              <Pause className="w-3.5 h-3.5" />
+            ) : (
+              <Play className="w-3.5 h-3.5 fill-current" />
+            )}
           </button>
         </div>
       </div>
@@ -168,9 +218,30 @@ export function TechniqueCanvas({
         </div>
       </div>
 
-      {caption && (
-        <p className="text-xs text-slate-300 leading-relaxed">{caption}</p>
-      )}
+      {/* Interactive scrubber to freeze & inspect any moment */}
+      <div className="flex items-center gap-2 px-1">
+        <span className="text-[10px] font-bold text-slate-400 tabular-nums shrink-0">
+          {scrubSec.toFixed(1)}s
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={LOOP_CYCLE_SECONDS}
+          step={0.1}
+          value={scrubSec}
+          aria-label={locale === 'en' ? 'Scrub animation timeline' : '拖动动作时间轴'}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            setPlaying(false);
+            animTimeRef.current = val;
+            setScrubSec(val);
+            drawSingleFrame();
+          }}
+          className="flex-1 h-1.5 accent-cyan-400 cursor-pointer"
+        />
+      </div>
+
+      {caption && <p className="text-xs text-slate-300 leading-relaxed">{caption}</p>}
     </div>
   );
 }
