@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { CurriculumView } from '../components/curriculum/CurriculumView';
 import { TodayHomeView } from '../components/home/TodayHomeView';
 import { OnboardingFlow } from '../components/onboarding/OnboardingFlow';
+import { GuidedSessionView } from '../components/training/GuidedSessionView';
+import { PoseAnalyzer } from '../components/training/PoseAnalyzer';
+import { StepLearn } from '../components/training/StepLearn';
 import { StepPrep } from '../components/training/StepPrep';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { ErrorBoundary } from '../components/ui/ErrorBoundary';
+import { getLessonModules } from '../data/lessonModules';
+import { getL1Modules, getLessons } from '../data/localizedData';
 import { SkatingProvider, useProgressStore } from '../store/useSkatingStore';
 import { DEFAULT_STATE, STORAGE_KEY } from '../utils/storage';
 
@@ -116,5 +122,199 @@ describe('UI components & key user flows', () => {
     fireEvent.click(screen.getByText(/Watch 5-Min Warmup Video|观看 5 分钟热身跟练视频/));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByTestId('session')).toHaveTextContent('true');
+  });
+
+  it('getLessonModules returns unified modules for Lesson 1 and Lesson 2+', () => {
+    const lessons = getLessons('en');
+    const l1Modules = getL1Modules('en');
+    const m1 = getLessonModules(lessons[0], l1Modules, 'en');
+    expect(m1).toHaveLength(5);
+    expect(m1[1].microTool).toBe('hold30s');
+    expect(m1[3].microTool).toBe('lift20');
+    expect(m1[0].checkpoints.length).toBeGreaterThan(0);
+
+    const m2 = getLessonModules(lessons[1], l1Modules, 'en');
+    expect(m2).toHaveLength(lessons[1].drills.length);
+    expect(m2[0].checkpoints.length).toBeGreaterThan(0);
+  });
+
+  it('TodayHomeView removes 2x2 quick-jump grid and shows single primary CTA', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_STATE, onboardingDone: true, currentLessonId: 1 })
+    );
+    renderWithStore(<TodayHomeView />);
+    expect(screen.queryByText(/Motion Demo|动作演示/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI Camera|AI 镜头分析/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Start Training|开始今日训练/)).toBeInTheDocument();
+  });
+
+  it('CurriculumView opens preview sheet before entering session', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_STATE, onboardingDone: true, currentLessonId: 1 })
+    );
+    function Probe() {
+      const { isSessionOpen, currentLesson } = useProgressStore();
+      return (
+        <div>
+          <span data-testid="session">{String(isSessionOpen)}</span>
+          <span data-testid="lesson">{currentLesson.id}</span>
+          <CurriculumView />
+        </div>
+      );
+    }
+    renderWithStore(<Probe />);
+    fireEvent.click(screen.getByText(/Penguin Walk|硬地适应与企鹅步/));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('session')).toHaveTextContent('false');
+    fireEvent.click(screen.getByText(/Start This Lesson|开始学习本课/));
+    expect(screen.getByTestId('session')).toHaveTextContent('true');
+    expect(screen.getByTestId('lesson')).toHaveTextContent('2');
+  });
+
+  it('GuidedSessionView single-tier CTA marks module done and advances; StepLearn opens Cues sheet', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_STATE, onboardingDone: true, currentLessonId: 1 })
+    );
+    function Probe() {
+      const { state, activeModuleIdx, openSession } = useProgressStore();
+      return (
+        <div>
+          <button type="button" onClick={() => openSession('learn', 0)}>
+            enter-learn
+          </button>
+          <span data-testid="mod">{activeModuleIdx}</span>
+          <span data-testid="done-count">{(state.completedDrills[1] || []).length}</span>
+          <GuidedSessionView />
+        </div>
+      );
+    }
+    renderWithStore(<Probe />);
+    fireEvent.click(screen.getByText('enter-learn'));
+    fireEvent.click(screen.getByText(/Complete & Next|完成并练下一个/));
+    expect(screen.getByTestId('done-count')).toHaveTextContent('1');
+    expect(screen.getByTestId('mod')).toHaveTextContent('1');
+
+    // StepLearn Cues & Fixes BottomSheet
+    renderWithStore(<StepLearn />);
+    fireEvent.click(screen.getAllByText(/Cues & Fixes|要领与避坑/)[0]);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('PoseAnalyzer toggles standard animation between PiP, split-screen, and hidden', () => {
+    const lessons = getLessons('en');
+    const l1Modules = getL1Modules('en');
+    const mods = getLessonModules(lessons[0], l1Modules, 'en');
+
+    renderWithStore(
+      <PoseAnalyzer
+        checkpoints={mods[0].checkpoints}
+        activeCheckpointIdx={0}
+        refAnimType={mods[0].animType}
+        refHotspot="knees"
+        refTitle={mods[0].shortTitle}
+      />
+    );
+
+    // Default is PiP
+    const pip = screen.getByTestId('pose-ref-pip');
+    expect(pip).toBeInTheDocument();
+
+    // Click PiP -> expands to split-screen
+    fireEvent.click(pip);
+    expect(screen.getByTestId('pose-ref-split')).toBeInTheDocument();
+    expect(screen.queryByTestId('pose-ref-pip')).not.toBeInTheDocument();
+
+    // Hide reference -> shows restore pill -> click restore -> returns to PiP
+    fireEvent.click(screen.getByLabelText(/Hide reference|隐藏标准动画/));
+    expect(screen.queryByTestId('pose-ref-split')).not.toBeInTheDocument();
+    const restoreBtn = screen.getByText(/Show Demo|标准动画/);
+    fireEvent.click(restoreBtn);
+    expect(screen.getByTestId('pose-ref-pip')).toBeInTheDocument();
+  });
+
+  it('PoseAnalyzer portals full-screen zero-scroll 100dvh viewfinder to document.body and calls onClose', () => {
+    const lessons = getLessons('en');
+    const l1Modules = getL1Modules('en');
+    const mods = getLessonModules(lessons[0], l1Modules, 'en');
+    const onClose = vi.fn();
+
+    renderWithStore(
+      <PoseAnalyzer
+        checkpoints={mods[0].checkpoints}
+        activeCheckpointIdx={0}
+        passedCheckpointIds={[]}
+        onClose={onClose}
+        refAnimType={mods[0].animType}
+        refHotspot="knees"
+        refTitle={mods[0].shortTitle}
+      />
+    );
+
+    const camContainer = screen.getByTestId('pose-camera-container');
+    const fixedRoot = camContainer.closest('.fixed.inset-0');
+    expect(fixedRoot).not.toBeNull();
+    expect(fixedRoot?.parentElement).toBe(document.body);
+    expect(fixedRoot?.className).toContain('h-[100dvh]');
+    expect(camContainer.className).toContain('overflow-hidden');
+
+    const videoEl = camContainer.querySelector('video');
+    fireEvent.click(screen.getByTestId('pose-ref-pip'));
+    expect(screen.getByTestId('pose-ref-split')).toBeInTheDocument();
+    expect(camContainer.querySelector('video')).toBe(videoEl);
+
+    fireEvent.click(screen.getByLabelText(/Close AI Lens|关闭 AI 镜头/));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('PoseAnalyzer automatically calls getUserMedia on mount when autoStart is enabled', () => {
+    const lessons = getLessons('en');
+    const l1Modules = getL1Modules('en');
+    const mods = getLessonModules(lessons[0], l1Modules, 'en');
+    const originalMediaDevices = navigator.mediaDevices;
+    const getUserMediaSpy = vi.fn(() => new Promise<MediaStream>(() => {}));
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: getUserMediaSpy },
+      configurable: true,
+    });
+
+    try {
+      const { unmount } = renderWithStore(
+        <PoseAnalyzer
+          checkpoints={mods[0].checkpoints}
+          activeCheckpointIdx={0}
+          refAnimType={mods[0].animType}
+          refTitle={mods[0].shortTitle}
+        />
+      );
+
+      expect(getUserMediaSpy).toHaveBeenCalledTimes(1);
+      unmount();
+    } finally {
+      Object.defineProperty(navigator, 'mediaDevices', {
+        value: originalMediaDevices,
+        configurable: true,
+      });
+    }
+  });
+
+  it('StepLearn pins the animation stage and switches active step via horizontal step pills', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_STATE, onboardingDone: true, currentLessonId: 1 })
+    );
+    renderWithStore(<StepLearn />);
+
+    const root = screen.getByTestId('step-learn-root');
+    expect(root.className).toContain('overflow-hidden');
+
+    const stepCard = screen.getByTestId('active-step-card');
+    expect(stepCard).toHaveTextContent(/Step 1\/4|第 1\/4 步/);
+
+    fireEvent.click(screen.getByTestId('step-pill-1'));
+    expect(screen.getByTestId('active-step-card')).toHaveTextContent(/Step 2\/4|第 2\/4 步/);
   });
 });

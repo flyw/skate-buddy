@@ -627,90 +627,167 @@ export function renderAnimationFrame({
 
   // ========== 第 2 课：企鹅步 ==========
   else if (type === 'penguin') {
-    const t = (animTime * 0.7) % 2;
-    drawGrid(ctx, w, h, animTime * 28);
-    let ly: number, ry: number, cogX: number;
-    if (t < 1) {
-      ly = cy + 12 - Math.sin(t * Math.PI) * 24;
-      ry = cy + 12;
-      cogX = cx + 22;
-      phaseText = '重心压右脚 → 左脚小步前迈';
+    if (lockedStepIdx != null) {
+      drawGrid(ctx, w, h, 0);
+      if (lockedStepIdx === 0) {
+        drawTopSkate(ctx, cx - 24, cy + 12, -0.45, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 24, cy + 12, 0.45, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, cy + 8);
+        phaseText = '定格 1：45° 外八字 V 脚锁死轮子';
+      } else if (lockedStepIdx === 1) {
+        drawTopSkate(ctx, cx - 24, cy + 16, -0.45, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 24, cy - 10, 0.45, 'R', { lifted: true, brake: true });
+        drawArrow(ctx, cx + 24, cy + 12, cx + 24, cy - 18, '#06b6d4');
+        drawCOG(ctx, cx - 22, cy + 8);
+        phaseText = '定格 2：重心压左脚 → 右脚 V 字前迈半步';
+      } else {
+        drawTopSkate(ctx, cx - 24, cy + 10, -0.5, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 24, cy + 10, 0.5, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, cy + 6);
+        ctx.fillStyle = '#e11d48';
+        ctx.font = 'bold 12px Noto Sans SC, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('停！双手扶膝下蹲 + V 字锁轮', cx, 32);
+        phaseText = '定格 3：急停扶膝下蹲 · V 字锁轮定住';
+      }
     } else {
-      const u = t - 1;
-      ly = cy + 12;
-      ry = cy + 12 - Math.sin(u * Math.PI) * 24;
-      cogX = cx - 22;
-      phaseText = '重心压左脚 → 右脚小步前迈';
+      const t = (animTime * 0.7) % 2;
+      drawGrid(ctx, w, h, animTime * 28);
+      let ly: number, ry: number, cogX: number;
+      if (t < 1) {
+        ly = cy + 12 - Math.sin(t * Math.PI) * 24;
+        ry = cy + 12;
+        cogX = cx + 22;
+        phaseText = '重心压右脚 → 左脚小步前迈';
+      } else {
+        const u = t - 1;
+        ly = cy + 12;
+        ry = cy + 12 - Math.sin(u * Math.PI) * 24;
+        cogX = cx - 22;
+        phaseText = '重心压左脚 → 右脚小步前迈';
+      }
+      drawTopSkate(ctx, cx - 24, ly, -0.45, 'L', { lifted: t < 1 && Math.sin(t * Math.PI) > 0.2 });
+      drawTopSkate(ctx, cx + 24, ry, 0.45, 'R', {
+        lifted: t >= 1 && Math.sin((t - 1) * Math.PI) > 0.2,
+        brake: true,
+      });
+      drawCOG(ctx, cogX, cy + 5);
     }
-    drawTopSkate(ctx, cx - 24, ly, -0.45, 'L', { lifted: t < 1 && Math.sin(t * Math.PI) > 0.2 });
-    drawTopSkate(ctx, cx + 24, ry, 0.45, 'R', {
-      lifted: t >= 1 && Math.sin((t - 1) * Math.PI) > 0.2,
-      brake: true,
-    });
-    drawCOG(ctx, cogX, cy + 5);
   }
 
   // ========== 第 3 课：葫芦步 ==========
   else if (type === 'lemon') {
-    const t = (animTime * 0.55) % 1;
-    drawGrid(ctx, w, h, animTime * 45);
-    ctx.strokeStyle = 'rgba(6, 182, 212, 0.35)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([6, 6]);
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      for (let y = 0; y <= h; y += 6) {
-        const wave = Math.sin(((y - animTime * 45) / 110) * Math.PI * 2) * 0.5 + 0.5;
-        const x = cx + dir * (18 + wave * 34);
-        if (y === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+    if (lockedStepIdx != null) {
+      drawGrid(ctx, w, h, 0);
+      if (lockedStepIdx === 0) {
+        drawTopSkate(ctx, cx - 18, cy, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 18, cy, 0, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, cy);
+        phaseText = '定格 1：双脚并拢平行 · 屈膝蓄力';
+      } else if (lockedStepIdx === 1) {
+        drawTopSkate(ctx, cx - 50, cy, -0.38, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 50, cy, 0.38, 'R', { highlight: true, brake: true });
+        drawArrow(ctx, cx - 24, cy, cx - 52, cy, '#06b6d4');
+        drawArrow(ctx, cx + 24, cy, cx + 52, cy, '#06b6d4');
+        drawCOG(ctx, cx, cy + 4);
+        phaseText = '定格 2：脚尖外展 · 蹲低蹬开略宽于肩';
+      } else {
+        drawTopSkate(ctx, cx - 22, cy, 0.35, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 22, cy, -0.35, 'R', { highlight: true, brake: true });
+        drawArrow(ctx, cx - 48, cy, cx - 20, cy, '#10b981');
+        drawArrow(ctx, cx + 48, cy, cx + 20, cy, '#10b981');
+        drawCOG(ctx, cx, cy);
+        phaseText = '定格 3：脚尖内扣 · 大腿内侧夹紧收拢';
       }
-      ctx.stroke();
+    } else {
+      const t = (animTime * 0.55) % 1;
+      drawGrid(ctx, w, h, animTime * 45);
+      ctx.strokeStyle = 'rgba(6, 182, 212, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 6]);
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        for (let y = 0; y <= h; y += 6) {
+          const wave = Math.sin(((y - animTime * 45) / 110) * Math.PI * 2) * 0.5 + 0.5;
+          const x = cx + dir * (18 + wave * 34);
+          if (y === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      const spread = Math.sin(t * Math.PI);
+      const angle = Math.cos(t * Math.PI) * 0.42;
+      drawTopSkate(ctx, cx - (18 + spread * 34), cy, -angle, 'L');
+      drawTopSkate(ctx, cx + (18 + spread * 34), cy, angle, 'R', { brake: true });
+      drawCOG(ctx, cx, cy);
+      phaseText = t < 0.5 ? '脚尖外展 · 向两侧蹬开' : '脚尖内扣 · 大腿夹紧收拢';
     }
-    ctx.setLineDash([]);
-    const spread = Math.sin(t * Math.PI);
-    const angle = Math.cos(t * Math.PI) * 0.42;
-    drawTopSkate(ctx, cx - (18 + spread * 34), cy, -angle, 'L');
-    drawTopSkate(ctx, cx + (18 + spread * 34), cy, angle, 'R', { brake: true });
-    drawCOG(ctx, cx, cy);
-    phaseText = t < 0.5 ? '脚尖外展 · 向两侧蹬开' : '脚尖内扣 · 大腿夹紧收拢';
   }
 
   // ========== 第 4 课：蹬地滑行 ==========
   else if (type === 'push_glide') {
-    const t = (animTime * 0.45) % 2;
-    drawGrid(ctx, w, h, animTime * 75);
-    if (t < 1) {
-      const push = Math.sin(Math.min(t * 2, 1) * Math.PI);
-      const lx = cx - 22 - push * 42,
-        ly = cy + push * 28;
-      drawTopSkate(ctx, lx, ly, -0.5 * push, 'L');
-      drawTopSkate(ctx, cx + 16, cy - 6, 0, 'R', { highlight: true, brake: true });
-      if (t < 0.45) drawArrow(ctx, lx, ly, lx - 22, ly + 18, '#06b6d4');
-      drawCOG(ctx, cx + 16, cy - 6);
-      phaseText = t < 0.5 ? '左脚侧后推地 · 重心压右脚' : '迅速收脚 · 右脚顺势滑行';
+    if (lockedStepIdx != null) {
+      drawGrid(ctx, w, h, 0);
+      if (lockedStepIdx === 0) {
+        drawTopSkate(ctx, cx - 18, cy, 0, 'L');
+        drawTopSkate(ctx, cx + 18, cy - 6, 0, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx + 18, cy - 6);
+        phaseText = '定格 1：重心 100% 压稳右脚支撑腿';
+      } else if (lockedStepIdx === 1) {
+        drawTopSkate(ctx, cx - 58, cy + 26, -0.48, 'L');
+        drawTopSkate(ctx, cx + 16, cy - 6, 0, 'R', { highlight: true, brake: true });
+        drawArrow(ctx, cx - 34, cy + 10, cx - 68, cy + 34, '#06b6d4');
+        drawCOG(ctx, cx + 16, cy - 6);
+        phaseText = '定格 2：左脚向侧后方 45° 推地发力';
+      } else {
+        drawTopSkate(ctx, cx - 16, cy - 4, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 16, cy - 6, 0, 'R', { highlight: true, brake: true });
+        drawArrow(ctx, cx - 44, cy + 16, cx - 20, cy, '#10b981');
+        drawCOG(ctx, cx + 12, cy - 6);
+        phaseText = '定格 3：蹬完迅速收脚并拢 · 顺势滑行';
+      }
     } else {
-      const u = t - 1;
-      const push = Math.sin(Math.min(u * 2, 1) * Math.PI);
-      const rx = cx + 22 + push * 42,
-        ry = cy + push * 28;
-      drawTopSkate(ctx, cx - 16, cy - 6, 0, 'L', { highlight: true });
-      drawTopSkate(ctx, rx, ry, 0.5 * push, 'R', { brake: true });
-      if (u < 0.45) drawArrow(ctx, rx, ry, rx + 22, ry + 18, '#06b6d4');
-      drawCOG(ctx, cx - 16, cy - 6);
-      phaseText = u < 0.5 ? '右脚侧后推地 · 重心压左脚' : '迅速收脚 · 左脚顺势滑行';
+      const t = (animTime * 0.45) % 2;
+      drawGrid(ctx, w, h, animTime * 75);
+      if (t < 1) {
+        const push = Math.sin(Math.min(t * 2, 1) * Math.PI);
+        const lx = cx - 22 - push * 42,
+          ly = cy + push * 28;
+        drawTopSkate(ctx, lx, ly, -0.5 * push, 'L');
+        drawTopSkate(ctx, cx + 16, cy - 6, 0, 'R', { highlight: true, brake: true });
+        if (t < 0.45) drawArrow(ctx, lx, ly, lx - 22, ly + 18, '#06b6d4');
+        drawCOG(ctx, cx + 16, cy - 6);
+        phaseText = t < 0.5 ? '左脚侧后推地 · 重心压右脚' : '迅速收脚 · 右脚顺势滑行';
+      } else {
+        const u = t - 1;
+        const push = Math.sin(Math.min(u * 2, 1) * Math.PI);
+        const rx = cx + 22 + push * 42,
+          ry = cy + push * 28;
+        drawTopSkate(ctx, cx - 16, cy - 6, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, rx, ry, 0.5 * push, 'R', { brake: true });
+        if (u < 0.45) drawArrow(ctx, rx, ry, rx + 22, ry + 18, '#06b6d4');
+        drawCOG(ctx, cx - 16, cy - 6);
+        phaseText = u < 0.5 ? '右脚侧后推地 · 重心压左脚' : '迅速收脚 · 左脚顺势滑行';
+      }
     }
   }
 
   // ========== 第 5 课：后跟刹车 ==========
   else if (type === 'heel_brake') {
     drawGrid(ctx, w, h);
-    const t = (animTime * 0.4) % 1;
-    const press = Math.sin(t * Math.PI);
+    const press =
+      lockedStepIdx != null
+        ? lockedStepIdx === 0
+          ? 0
+          : lockedStepIdx === 1
+            ? 0.28
+            : 1.0
+        : Math.sin(((animTime * 0.4) % 1) * Math.PI);
     const groundY = cy + 54;
     drawGround(ctx, w, groundY, false);
 
-    const backX = cx - 42;
+    const backX = lockedStepIdx === 0 ? cx - 26 : cx - 42;
     ctx.fillStyle = '#1e293b';
     ctx.beginPath();
     ctx.roundRect(backX - 24, groundY - 26, 48, 18, 6);
@@ -726,7 +803,7 @@ export function renderAnimationFrame({
     ctx.textAlign = 'center';
     ctx.fillText('左脚承重', backX, groundY - 14);
 
-    const frontX = cx + 45;
+    const frontX = lockedStepIdx === 0 ? cx + 28 : cx + 45;
     ctx.save();
     ctx.translate(frontX - 20, groundY - 6);
     ctx.rotate(-0.28 * press);
@@ -758,12 +835,28 @@ export function renderAnimationFrame({
     }
     drawCOG(ctx, backX + 4, groundY - 68 + press * 14);
     drawArrow(ctx, backX + 4, groundY - 54 + press * 14, backX + 4, groundY - 32, '#f97316');
-    phaseText = press > 0.4 ? '重心压后脚下蹲 · 前脚脚尖上翘刹停' : '准备：右脚前伸半步';
+    phaseText =
+      lockedStepIdx === 0
+        ? '定格 1：双脚平行屈膝降重心'
+        : lockedStepIdx === 1
+          ? '定格 2：右脚前伸半步 · 80% 重心坐后脚'
+          : lockedStepIdx === 2
+            ? '定格 3：前脚尖上翘 · 刹车块加压停稳'
+            : press > 0.4
+              ? '重心压后脚下蹲 · 前脚脚尖上翘刹停'
+              : '准备：右脚前伸半步';
   }
 
   // ========== 第 6 课：滑行+定点刹车 ==========
   else if (type === 'glide_stop') {
-    const t = (animTime * 0.3) % 1;
+    const t =
+      lockedStepIdx != null
+        ? lockedStepIdx === 0
+          ? 0.25
+          : lockedStepIdx === 1
+            ? 0.62
+            : 0.94
+        : (animTime * 0.3) % 1;
     drawGrid(ctx, w, h);
     const lineY = 58;
     ctx.strokeStyle = '#f43f5e';
@@ -788,154 +881,308 @@ export function renderAnimationFrame({
       highlight: isBraking,
     });
     drawCOG(ctx, cx + (isBraking ? -10 : 0), y + (isBraking ? 8 : 0));
-    phaseText = isBraking ? '提前启动后跟刹车 · 稳停标线前' : '交替蹬地滑行 · 眼睛看标线';
+    phaseText =
+      lockedStepIdx === 0
+        ? '定格 1：交替蹬地滑行 · 眼睛盯住标线'
+        : lockedStepIdx === 1
+          ? '定格 2：提前 3 米停止蹬地 · 双脚平行准备'
+          : lockedStepIdx === 2
+            ? '定格 3：后跟刹车稳停标线前'
+            : isBraking
+              ? '提前启动后跟刹车 · 稳停标线前'
+              : '交替蹬地滑行 · 眼睛看标线';
   }
 
   // ========== 第 7 课：剪刀步转弯 ==========
   else if (type === 'scissor_turn') {
-    const t = (animTime * 0.35) % 1;
-    drawGrid(ctx, w, h);
-    const r = Math.min(w, h) * 0.42;
-    const arcCx = cx - r * 0.6,
-      arcCy = cy + r * 0.35;
-    ctx.strokeStyle = 'rgba(6, 182, 212, 0.25)';
-    ctx.lineWidth = 28;
-    ctx.beginPath();
-    ctx.arc(arcCx, arcCy, r, -Math.PI * 0.05, -Math.PI * 0.65, true);
-    ctx.stroke();
+    if (lockedStepIdx != null) {
+      drawGrid(ctx, w, h, 0);
+      const r = Math.min(w, h) * 0.42;
+      const arcCx = cx - r * 0.6,
+        arcCy = cy + r * 0.35;
+      ctx.strokeStyle = 'rgba(6, 182, 212, 0.25)';
+      ctx.lineWidth = 28;
+      ctx.beginPath();
+      ctx.arc(arcCx, arcCy, r, -Math.PI * 0.05, -Math.PI * 0.65, true);
+      ctx.stroke();
 
-    const ang = -Math.PI * 0.05 - t * Math.PI * 0.6;
-    const px = arcCx + Math.cos(ang) * r,
-      py = arcCy + Math.sin(ang) * r;
-    const tangent = ang - Math.PI / 2;
-    const fx = px + Math.cos(tangent) * 14 - Math.sin(tangent) * -14;
-    const fy = py + Math.sin(tangent) * 14 + Math.cos(tangent) * -14;
-    const bx = px - Math.cos(tangent) * 14 - Math.sin(tangent) * 14;
-    const by = py - Math.sin(tangent) * 14 + Math.cos(tangent) * 14;
+      if (lockedStepIdx === 0) {
+        drawTopSkate(ctx, cx - 16, cy - 16, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 16, cy + 16, 0, 'R', { brake: true });
+        drawCOG(ctx, cx, cy);
+        phaseText = '定格 1：直线前后剪刀步 · 一脚在前半步';
+      } else if (lockedStepIdx === 1) {
+        drawTopSkate(ctx, cx - 16, cy - 16, -0.22, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 16, cy + 16, -0.22, 'R', { brake: true });
+        drawArrow(ctx, cx, cy, cx - 34, cy - 10, '#06b6d4');
+        drawCOG(ctx, cx - 22, cy - 6);
+        phaseText = '定格 2：视线看弯心 · 双膝整体向弯内倾斜';
+      } else {
+        const ang = -Math.PI * 0.45;
+        const px = arcCx + Math.cos(ang) * r,
+          py = arcCy + Math.sin(ang) * r;
+        const tangent = ang - Math.PI / 2;
+        const fx = px + Math.cos(tangent) * 14 - Math.sin(tangent) * -14;
+        const fy = py + Math.sin(tangent) * 14 + Math.cos(tangent) * -14;
+        const bx = px - Math.cos(tangent) * 14 - Math.sin(tangent) * 14;
+        const by = py - Math.sin(tangent) * 14 + Math.cos(tangent) * 14;
+        drawTopSkate(ctx, fx, fy, tangent + Math.PI / 2, 'L', { highlight: true });
+        drawTopSkate(ctx, bx, by, tangent + Math.PI / 2, 'R', { brake: true });
+        drawCOG(ctx, px - Math.cos(ang) * 16, py - Math.sin(ang) * 16);
+        phaseText = '定格 3：稳稳切出流畅大圆弧转弯';
+      }
+    } else {
+      const t = (animTime * 0.35) % 1;
+      drawGrid(ctx, w, h);
+      const r = Math.min(w, h) * 0.42;
+      const arcCx = cx - r * 0.6,
+        arcCy = cy + r * 0.35;
+      ctx.strokeStyle = 'rgba(6, 182, 212, 0.25)';
+      ctx.lineWidth = 28;
+      ctx.beginPath();
+      ctx.arc(arcCx, arcCy, r, -Math.PI * 0.05, -Math.PI * 0.65, true);
+      ctx.stroke();
 
-    drawTopSkate(ctx, fx, fy, tangent + Math.PI / 2, 'L', { highlight: true });
-    drawTopSkate(ctx, bx, by, tangent + Math.PI / 2, 'R', { brake: true });
-    drawCOG(ctx, px - Math.cos(ang) * 16, py - Math.sin(ang) * 16);
-    phaseText = '左转：左脚在前剪刀步 · 重心向弯内倾';
+      const ang = -Math.PI * 0.05 - t * Math.PI * 0.6;
+      const px = arcCx + Math.cos(ang) * r,
+        py = arcCy + Math.sin(ang) * r;
+      const tangent = ang - Math.PI / 2;
+      const fx = px + Math.cos(tangent) * 14 - Math.sin(tangent) * -14;
+      const fy = py + Math.sin(tangent) * 14 + Math.cos(tangent) * -14;
+      const bx = px - Math.cos(tangent) * 14 - Math.sin(tangent) * 14;
+      const by = py - Math.sin(tangent) * 14 + Math.cos(tangent) * 14;
+
+      drawTopSkate(ctx, fx, fy, tangent + Math.PI / 2, 'L', { highlight: true });
+      drawTopSkate(ctx, bx, by, tangent + Math.PI / 2, 'R', { brake: true });
+      drawCOG(ctx, px - Math.cos(ang) * 16, py - Math.sin(ang) * 16);
+      phaseText = '左转：左脚在前剪刀步 · 重心向弯内倾';
+    }
   }
 
   // ========== 第 8 课：单脚滑行 ==========
   else if (type === 'single_foot') {
-    const t = (animTime * 0.4) % 2;
-    drawGrid(ctx, w, h, animTime * 75);
-    const isLeftSupport = t < 1;
-    const sub = t % 1;
-    const lifted = sub > 0.2 && sub < 0.85;
-    if (isLeftSupport) {
-      drawTopSkate(ctx, cx - 14, cy, 0, 'L', { highlight: true });
-      drawTopSkate(ctx, cx + 20, cy + 8, 0, 'R', { lifted, brake: true });
-      drawCOG(ctx, cx - 14, cy);
-      phaseText = lifted ? '左脚单脚直滑 · 右脚轻抬 1 厘米' : '重心准备切换';
+    if (lockedStepIdx != null) {
+      drawGrid(ctx, w, h, 0);
+      if (lockedStepIdx === 0) {
+        drawTopSkate(ctx, cx - 14, cy, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 20, cy + 4, 0, 'R', { brake: true });
+        drawCOG(ctx, cx - 14, cy);
+        phaseText = '定格 1：重心 100% 移至左支撑脚正上方';
+      } else if (lockedStepIdx === 1) {
+        drawTopSkate(ctx, cx - 14, cy, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 18, cy + 8, 0, 'R', { lifted: true, brake: true });
+        drawArrow(ctx, cx + 18, cy + 20, cx + 18, cy - 6, '#06b6d4');
+        drawCOG(ctx, cx - 14, cy);
+        phaseText = '定格 2：右脚贴内侧轻抬 1–2 厘米';
+      } else {
+        drawTopSkate(ctx, cx - 14, cy - 8, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 18, cy + 10, 0, 'R', { lifted: true, brake: true });
+        drawArrow(ctx, cx - 14, cy + 20, cx - 14, cy - 36, '#10b981');
+        drawCOG(ctx, cx - 14, cy - 8);
+        phaseText = '定格 3：脚踝挺直 · 单脚直滑 2–3 秒';
+      }
     } else {
-      drawTopSkate(ctx, cx - 20, cy + 8, 0, 'L', { lifted });
-      drawTopSkate(ctx, cx + 14, cy, 0, 'R', { highlight: true, brake: true });
-      drawCOG(ctx, cx + 14, cy);
-      phaseText = lifted ? '右脚单脚直滑 · 左脚轻抬 1 厘米' : '重心准备切换';
+      const t = (animTime * 0.4) % 2;
+      drawGrid(ctx, w, h, animTime * 75);
+      const isLeftSupport = t < 1;
+      const sub = t % 1;
+      const lifted = sub > 0.2 && sub < 0.85;
+      if (isLeftSupport) {
+        drawTopSkate(ctx, cx - 14, cy, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 20, cy + 8, 0, 'R', { lifted, brake: true });
+        drawCOG(ctx, cx - 14, cy);
+        phaseText = lifted ? '左脚单脚直滑 · 右脚轻抬 1 厘米' : '重心准备切换';
+      } else {
+        drawTopSkate(ctx, cx - 20, cy + 8, 0, 'L', { lifted });
+        drawTopSkate(ctx, cx + 14, cy, 0, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx + 14, cy);
+        phaseText = lifted ? '右脚单脚直滑 · 左脚轻抬 1 厘米' : '重心准备切换';
+      }
     }
   }
 
   // ========== 第 9 课：S弯 + 犁式刹车 ==========
   else if (type === 's_plow') {
-    const t = (animTime * 0.3) % 1;
-    drawGrid(ctx, w, h, animTime * (t < 0.65 ? 55 : 15));
-    if (t < 0.65) {
-      const u = t / 0.65;
-      const sway = Math.sin(u * Math.PI * 2) * 58;
-      const tilt = Math.cos(u * Math.PI * 2) * 0.45;
-      drawTopSkate(ctx, cx + sway - 16, cy - tilt * 14, tilt, 'L');
-      drawTopSkate(ctx, cx + sway + 16, cy + tilt * 14, tilt, 'R', { brake: true });
-      drawCOG(ctx, cx + sway, cy);
-      phaseText = '左右连续画大 S 弯控速';
+    if (lockedStepIdx != null) {
+      drawGrid(ctx, w, h, 0);
+      if (lockedStepIdx === 0) {
+        drawTopSkate(ctx, cx - 42, cy - 12, -0.42, 'L', { highlight: true });
+        drawTopSkate(ctx, cx - 10, cy + 12, -0.42, 'R', { brake: true });
+        drawCOG(ctx, cx - 28, cy);
+        phaseText = '定格 1：左剪刀步向左画半圆控速';
+      } else if (lockedStepIdx === 1) {
+        drawTopSkate(ctx, cx + 10, cy + 12, 0.42, 'L');
+        drawTopSkate(ctx, cx + 42, cy - 12, 0.42, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx + 28, cy);
+        phaseText = '定格 2：重心倒换 · 切右剪刀步画弧';
+      } else {
+        drawTopSkate(ctx, cx - 50, cy, 0.44, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 50, cy, -0.44, 'R', { highlight: true, brake: true });
+        drawArrow(ctx, cx - 50, cy + 16, cx - 26, cy + 16, '#f43f5e');
+        drawArrow(ctx, cx + 50, cy + 16, cx + 26, cy + 16, '#f43f5e');
+        drawCOG(ctx, cx, cy + 8);
+        phaseText = '定格 3：宽于肩 + 脚尖内扣倒 V 犁式刹停';
+      }
     } else {
-      const u = (t - 0.65) / 0.35;
-      const spread = 24 + Math.min(u * 2, 1) * 28;
-      drawTopSkate(ctx, cx - spread, cy, 0.42, 'L', { highlight: true });
-      drawTopSkate(ctx, cx + spread, cy, -0.42, 'R', { highlight: true, brake: true });
-      drawCOG(ctx, cx, cy + 8);
-      phaseText = '双脚宽于肩 · 脚尖内扣倒 V 犁式刹车';
+      const t = (animTime * 0.3) % 1;
+      drawGrid(ctx, w, h, animTime * (t < 0.65 ? 55 : 15));
+      if (t < 0.65) {
+        const u = t / 0.65;
+        const sway = Math.sin(u * Math.PI * 2) * 58;
+        const tilt = Math.cos(u * Math.PI * 2) * 0.45;
+        drawTopSkate(ctx, cx + sway - 16, cy - tilt * 14, tilt, 'L');
+        drawTopSkate(ctx, cx + sway + 16, cy + tilt * 14, tilt, 'R', { brake: true });
+        drawCOG(ctx, cx + sway, cy);
+        phaseText = '左右连续画大 S 弯控速';
+      } else {
+        const u = (t - 0.65) / 0.35;
+        const spread = 24 + Math.min(u * 2, 1) * 28;
+        drawTopSkate(ctx, cx - spread, cy, 0.42, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + spread, cy, -0.42, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, cy + 8);
+        phaseText = '双脚宽于肩 · 脚尖内扣倒 V 犁式刹车';
+      }
     }
   }
 
   // ========== 第 10 课：T字刹车 ==========
   else if (type === 't_stop') {
-    const t = (animTime * 0.35) % 1;
-    drawGrid(ctx, w, h, animTime * (t < 0.3 ? 65 : 22));
-    const dragging = t > 0.3;
-    drawTopSkate(ctx, cx - 4, cy - 16, 0, 'L', { highlight: true });
-    const rx = dragging ? cx + 4 : cx + 26;
-    const ry = dragging ? cy + 28 : cy + 4;
-    drawTopSkate(ctx, rx, ry, dragging ? Math.PI / 2 : 0, 'R', { brake: true });
-    drawCOG(ctx, cx - 4, cy - 16);
-    if (dragging) {
-      ctx.strokeStyle = '#f43f5e';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(rx - 14, ry + 14);
-      ctx.lineTo(rx - 14, ry + 26);
-      ctx.moveTo(rx + 14, ry + 14);
-      ctx.lineTo(rx + 14, ry + 26);
-      ctx.stroke();
+    if (lockedStepIdx != null) {
+      drawGrid(ctx, w, h, 0);
+      if (lockedStepIdx === 0) {
+        drawTopSkate(ctx, cx - 4, cy - 16, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 26, cy + 4, 0, 'R', { brake: true });
+        drawCOG(ctx, cx - 4, cy - 16);
+        phaseText = '定格 1：前脚直行承重 90%';
+      } else if (lockedStepIdx === 1) {
+        drawTopSkate(ctx, cx - 4, cy - 16, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 4, cy + 28, Math.PI / 2, 'R', { brake: true });
+        drawCOG(ctx, cx - 4, cy - 16);
+        phaseText = '定格 2：后脚贴近前脚跟呈 90° T 字';
+      } else {
+        drawTopSkate(ctx, cx - 4, cy - 16, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 4, cy + 28, Math.PI / 2, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx - 4, cy - 16);
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, cy + 42);
+        ctx.lineTo(cx - 10, cy + 54);
+        ctx.moveTo(cx + 18, cy + 42);
+        ctx.lineTo(cx + 18, cy + 54);
+        ctx.stroke();
+        phaseText = '定格 3：四轮轻蹭渐进加压 · 直线停稳';
+      }
+    } else {
+      const t = (animTime * 0.35) % 1;
+      drawGrid(ctx, w, h, animTime * (t < 0.3 ? 65 : 22));
+      const dragging = t > 0.3;
+      drawTopSkate(ctx, cx - 4, cy - 16, 0, 'L', { highlight: true });
+      const rx = dragging ? cx + 4 : cx + 26;
+      const ry = dragging ? cy + 28 : cy + 4;
+      drawTopSkate(ctx, rx, ry, dragging ? Math.PI / 2 : 0, 'R', { brake: true });
+      drawCOG(ctx, cx - 4, cy - 16);
+      if (dragging) {
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(rx - 14, ry + 14);
+        ctx.lineTo(rx - 14, ry + 26);
+        ctx.moveTo(rx + 14, ry + 14);
+        ctx.lineTo(rx + 14, ry + 26);
+        ctx.stroke();
+      }
+      phaseText = dragging ? '重心 90% 留前脚 · 后脚垂直轻蹭减速' : '单脚直滑准备进入 T 刹';
     }
-    phaseText = dragging ? '重心 90% 留前脚 · 后脚垂直轻蹭减速' : '单脚直滑准备进入 T 刹';
   }
 
   // ========== 第 11 课：绕桩与过缝 ==========
   else if (type === 'slalom_crack') {
-    const t = (animTime * 0.28) % 1;
-    drawGrid(ctx, w, h);
-    [h * 0.78, h * 0.56, h * 0.34].forEach((cyPos) => {
-      ctx.fillStyle = '#f59e0b';
+    const drawConesAndCrack = () => {
+      [h * 0.78, h * 0.56, h * 0.34].forEach((cyPos) => {
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(cx, cyPos, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+      const crackY = h * 0.17;
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(cx, cyPos, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
+      ctx.moveTo(20, crackY);
+      ctx.lineTo(w - 20, crackY);
       ctx.stroke();
-    });
-    const crackY = h * 0.17;
-    ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(20, crackY);
-    ctx.lineTo(w - 20, crackY);
-    ctx.stroke();
-    ctx.fillStyle = '#475569';
-    ctx.font = 'bold 11px Noto Sans SC, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText('地面接缝', w - 26, crackY - 6);
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 11px Noto Sans SC, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('地面接缝', w - 26, crackY - 6);
+    };
 
-    const y = h - 24 - t * (h - 48);
-    const isCrossing = y < h * 0.28;
-    const sway = isCrossing ? 0 : Math.sin(t * Math.PI * 3.5) * 44;
-    const tilt = isCrossing ? 0 : Math.cos(t * Math.PI * 3.5) * 0.35;
-    drawTopSkate(ctx, cx + sway - 14, y - (isCrossing ? 14 : 0), tilt, 'L', {
-      highlight: isCrossing,
-    });
-    drawTopSkate(ctx, cx + sway + 14, y + (isCrossing ? 14 : 0), tilt, 'R', {
-      brake: true,
-      highlight: isCrossing,
-    });
-    drawCOG(ctx, cx + sway, y);
-    phaseText = isCrossing ? '剪刀步 + 低重心平稳过接缝' : '灵活重心切换绕过水瓶桩';
+    if (lockedStepIdx != null) {
+      drawGrid(ctx, w, h);
+      drawConesAndCrack();
+      if (lockedStepIdx === 0) {
+        const y = h * 0.65;
+        drawTopSkate(ctx, cx + 28, y, 0.35, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 52, y + 10, 0.35, 'R', { brake: true });
+        drawCOG(ctx, cx + 40, y + 4);
+        phaseText = '定格 1：视线看下一桩 · 小 S 弯灵活绕桩';
+      } else if (lockedStepIdx === 1) {
+        const y = h * 0.25;
+        drawTopSkate(ctx, cx - 14, y - 16, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 14, y + 16, 0, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, y);
+        phaseText = '定格 2：过接缝前切大跨度前后剪刀步';
+      } else {
+        const y = h * 0.12;
+        drawTopSkate(ctx, cx - 14, y - 12, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 14, y + 12, 0, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, y);
+        phaseText = '定格 3：膝盖放松如减震器平稳通过';
+      }
+    } else {
+      const t = (animTime * 0.28) % 1;
+      drawGrid(ctx, w, h);
+      drawConesAndCrack();
+
+      const y = h - 24 - t * (h - 48);
+      const isCrossing = y < h * 0.28;
+      const sway = isCrossing ? 0 : Math.sin(t * Math.PI * 3.5) * 44;
+      const tilt = isCrossing ? 0 : Math.cos(t * Math.PI * 3.5) * 0.35;
+      drawTopSkate(ctx, cx + sway - 14, y - (isCrossing ? 14 : 0), tilt, 'L', {
+        highlight: isCrossing,
+      });
+      drawTopSkate(ctx, cx + sway + 14, y + (isCrossing ? 14 : 0), tilt, 'R', {
+        brake: true,
+        highlight: isCrossing,
+      });
+      drawCOG(ctx, cx + sway, y);
+      phaseText = isCrossing ? '剪刀步 + 低重心平稳过接缝' : '灵活重心切换绕过水瓶桩';
+    }
   }
 
   // ========== 第 12 课：综合实战自由滑行 ==========
   else {
-    const t = (animTime * 0.35) % 1;
-    drawGrid(ctx, w, h);
     const rx = w * 0.32,
       ry = h * 0.3;
+    drawGrid(ctx, w, h);
     ctx.strokeStyle = 'rgba(79, 70, 229, 0.18)';
     ctx.lineWidth = 26;
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     ctx.stroke();
 
+    const t =
+      lockedStepIdx != null
+        ? lockedStepIdx === 0
+          ? 0.12
+          : lockedStepIdx === 1
+            ? 0.42
+            : 0.78
+        : (animTime * 0.35) % 1;
     const ang = t * Math.PI * 2;
     const px = cx + Math.cos(ang) * rx,
       py = cy + Math.sin(ang) * ry;
@@ -948,7 +1195,14 @@ export function renderAnimationFrame({
       brake: true,
     });
     drawCOG(ctx, px, py);
-    phaseText = '公园绿道自由滑行 · 享受风的感觉！';
+    phaseText =
+      lockedStepIdx === 0
+        ? '定格 1：舒适推滑节奏 · 长距离巡航'
+        : lockedStepIdx === 1
+          ? '定格 2：串联剪刀步过弯与单脚平衡'
+          : lockedStepIdx === 2
+            ? '定格 3：礼让行人 · 平稳刹停毕业！'
+            : '公园绿道自由滑行 · 享受风的感觉！';
   }
 
   return phaseText;

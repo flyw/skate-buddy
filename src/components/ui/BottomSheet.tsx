@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useProgressStore } from '../../store/ProgressContext';
 
@@ -14,9 +15,16 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
   const { locale } = useProgressStore();
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setDragY(0);
+      setDragging(false);
+      return;
+    }
     const prevOverflow = document.body.style.overflow;
     const prevFocus = document.activeElement as HTMLElement | null;
     document.body.style.overflow = 'hidden';
@@ -29,7 +37,6 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
     };
     window.addEventListener('keydown', onKeyDown);
 
-    // Move focus into dialog container for keyboard/screen-reader accessibility
     dialogRef.current?.focus();
 
     return () => {
@@ -41,9 +48,34 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
 
   if (!open) return null;
 
-  return (
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartYRef.current = e.touches[0]?.clientY ?? null;
+    setDragging(true);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null) return;
+    const currentY = e.touches[0]?.clientY ?? touchStartYRef.current;
+    const delta = currentY - touchStartYRef.current;
+    if (delta > 0) {
+      setDragY(delta);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    setDragging(false);
+    touchStartYRef.current = null;
+    if (dragY > 72) {
+      setDragY(0);
+      onClose();
+    } else {
+      setDragY(0);
+    }
+  };
+
+  const sheet = (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs"
+      className="fixed inset-0 z-[110] flex items-end justify-center bg-slate-900/50 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
@@ -52,32 +84,49 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 animate-slide-up sm:animate-pop pb-safe outline-none"
+        style={{
+          transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
+          transition: dragging ? 'none' : 'transform 0.2s ease-out',
+        }}
+        className="w-full md:max-w-[480px] bg-white rounded-t-[28px] max-h-[88dvh] flex flex-col shadow-2xl border-t border-slate-200/80 animate-slide-up pb-safe outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sm:hidden flex justify-center pt-2.5 pb-1">
-          <div className="w-10 h-1 rounded-full bg-slate-300" />
-        </div>
-
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
-          <div>
-            <h3 id={titleId} className="text-base font-extrabold text-slate-900">
-              {title}
-            </h3>
-            {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+        {/* Grabber + Header (Swipe-down to dismiss) */}
+        <div
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          className="touch-none select-none"
+        >
+          <div className="flex justify-center pt-2.5 pb-1">
+            <div className="w-10 h-1.5 rounded-full bg-slate-300" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition active:scale-95"
-            aria-label={locale === 'en' ? 'Close' : '关闭'}
-          >
-            <X className="w-5 h-5" />
-          </button>
+
+          <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100">
+            <div className="min-w-0 pr-2">
+              <h3 id={titleId} className="text-base font-extrabold text-slate-900 truncate">
+                {title}
+              </h3>
+              {subtitle && <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition active:scale-95 shrink-0"
+              aria-label={locale === 'en' ? 'Close' : '关闭'}
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        <div className="overflow-y-auto px-5 py-4 flex-1">{children}</div>
+        <div className="overflow-y-auto app-scroll-area px-5 py-4 flex-1 min-h-0">{children}</div>
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(sheet, document.body);
+  }
+  return sheet;
 }

@@ -34,18 +34,28 @@ export function StepReview() {
 
   return (
     <div className="space-y-5 animate-pop">
-      <section className="rounded-[24px] bg-gradient-to-br from-indigo-600 to-cyan-500 p-5 text-white shadow-md flex items-center justify-between gap-3">
-        <div>
-          <div className="text-xs font-bold text-indigo-100">
-            {locale === 'en' ? `Lesson ${currentLesson.id}` : `第 ${currentLesson.id} 课`} ·{' '}
-            {t.review.bannerSub}
+      <section className="rounded-[24px] bg-gradient-to-br from-indigo-600 to-cyan-500 p-5 text-white shadow-md space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-bold text-indigo-100">
+              {locale === 'en' ? `Lesson ${currentLesson.id}` : `第 ${currentLesson.id} 课`} ·{' '}
+              {t.review.bannerSub}
+            </div>
+            <h2 className="text-lg font-extrabold mt-0.5">
+              {allCriteriaMet ? t.review.bannerMet : t.review.bannerTodo}
+            </h2>
           </div>
-          <h2 className="text-lg font-extrabold mt-0.5">
-            {allCriteriaMet ? t.review.bannerMet : t.review.bannerTodo}
-          </h2>
+          <div className="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+            <Award className="w-6 h-6" />
+          </div>
         </div>
-        <div className="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
-          <Award className="w-6 h-6" />
+        <div className="flex items-center gap-2 text-[11px] font-bold text-indigo-50">
+          <span className="px-2.5 py-1 rounded-full bg-white/15 tabular-nums">
+            {t.home.drillsDone} {doneDrills.length}/{currentLesson.drills.length}
+          </span>
+          <span className="px-2.5 py-1 rounded-full bg-white/15 tabular-nums">
+            {t.review.criteriaTitle} {doneCriteria.length}/{currentLesson.passCriteria.length}
+          </span>
         </div>
       </section>
 

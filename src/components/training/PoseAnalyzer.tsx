@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   CheckCircle2,
+  Eye,
   KeyRound,
+  Maximize2,
   MessageSquareHeart,
+  Minimize2,
   RefreshCw,
   ShieldAlert,
-  Sparkles,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import {
   DrawingUtils,
-  FilesetResolver,
   PoseLandmarker,
 } from '@mediapipe/tasks-vision';
 import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
 import { useProgressStore } from '../../store/ProgressContext';
-import type { Locale, StepCheckpoint } from '../../types/skating';
+import type { AnimType, L1HotspotId, Locale, StepCheckpoint } from '../../types/skating';
 import { playPassChime, triggerHaptic } from '../../utils/audio';
 import { geminiLive } from '../../utils/geminiLive';
 import {
@@ -27,20 +30,39 @@ import {
   PoseAngleSmoother,
   type MetricResult,
 } from '../../utils/poseEvaluator';
+import {
+  getOrCreatePoseLandmarker,
+  isPoseModelCachedInMemory,
+} from '../../utils/poseModelCache';
 import { requestWakeLock, releaseWakeLock } from '../../utils/wakeLock';
 import { AiStudioBindPanel } from '../settings/AiStudioBindPanel';
 import { BottomSheet } from '../ui/BottomSheet';
+import { TechniqueCanvas } from './TechniqueCanvas';
 
 interface PoseAnalyzerProps {
   checkpoints?: StepCheckpoint[];
   activeCheckpointIdx?: number;
+  passedCheckpointIds?: string[];
+  onSelectCheckpoint?: (idx: number) => void;
   onCheckpointPassed?: (checkpoint: StepCheckpoint) => void;
+  onClose?: () => void;
+  refAnimType?: AnimType;
+  refHotspot?: L1HotspotId;
+  refTitle?: string;
+  autoStart?: boolean;
 }
 
 export function PoseAnalyzer({
   checkpoints = [],
   activeCheckpointIdx = 0,
+  passedCheckpointIds = [],
+  onSelectCheckpoint,
   onCheckpointPassed,
+  onClose,
+  refAnimType,
+  refHotspot,
+  refTitle,
+  autoStart = true,
 }: PoseAnalyzerProps) {
   const { locale, t, currentLesson, savePoseSummary } = useProgressStore();
   const { voiceEnabled, geminiStatus, speakCoachLine } = useCoachVoiceStore();
@@ -61,6 +83,8 @@ export function PoseAnalyzer({
   const lastVisualAskTsRef = useRef<number>(0);
   const latestSummaryRef = useRef<string>('');
   const checkpointPassedLockRef = useRef<boolean>(false);
+  const unmountedRef = useRef<boolean>(false);
+  const autoStartedRef = useRef<boolean>(false);
 
   // Session summary accumulators
   const sessionStatsRef = useRef<{
@@ -78,6 +102,7 @@ export function PoseAnalyzer({
   const [fullBodyReady, setFullBodyReady] = useState<boolean>(false);
   const [checkpointHint, setCheckpointHint] = useState<string>('');
   const [showParentRescue, setShowParentRescue] = useState<boolean>(false);
+  const [refLayout, setRefLayout] = useState<'pip' | 'split' | 'hidden'>('pip');
 
   const [analysis, setAnalysis] = useState<{
     metrics: MetricResult[];
@@ -101,6 +126,7 @@ export function PoseAnalyzer({
   const currentLessonRef = useRef(currentLesson);
   currentLessonRef.current = currentLesson;
   const activeCheckpoint = checkpoints[activeCheckpointIdx] || null;
+  const lockedStepIdx = activeCheckpoint ? activeCheckpoint.stepIdx : null;
   const activeCheckpointRef = useRef<StepCheckpoint | null>(activeCheckpoint);
   activeCheckpointRef.current = activeCheckpoint;
   const onCheckpointPassedRef = useRef(onCheckpointPassed);
@@ -231,24 +257,24 @@ export function PoseAnalyzer({
         });
         streamRef.current = stream;
 
+        if (unmountedRef.current) {
+          stream.getTracks().forEach((tr) => tr.stop());
+          streamRef.current = null;
+          return;
+        }
+
         const video = videoRef.current;
         if (!video) return;
         video.srcObject = stream;
         await video.play();
 
         if (!landmarkerRef.current) {
-          const vision = await FilesetResolver.forVisionTasks(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.34/wasm'
-          );
-          landmarkerRef.current = await PoseLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath:
-                'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
-              delegate: 'GPU',
-            },
-            runningMode: 'VIDEO',
-            numPoses: 1,
-          });
+          landmarkerRef.current = await getOrCreatePoseLandmarker();
+        }
+
+        if (unmountedRef.current) {
+          stopCamera();
+          return;
         }
 
         void requestWakeLock();
@@ -421,109 +447,196 @@ export function PoseAnalyzer({
     ]
   );
 
-  // Clean up camera AND MediaPipe WebGL/WASM model on unmount
+  // Auto-start rear camera on mount so user doesn't need an extra tap
   useEffect(() => {
+    unmountedRef.current = false;
+    if (autoStart && !autoStartedRef.current) {
+      autoStartedRef.current = true;
+      void startAnalysis('environment');
+    }
     return () => {
+      unmountedRef.current = true;
       stopCamera();
-      try {
-        landmarkerRef.current?.close();
-      } catch {
-        // Ignore close errors
-      }
+      // Keep the singleton PoseLandmarker warm in memory; do NOT call close()
       landmarkerRef.current = null;
     };
-  }, [stopCamera]);
+  }, [autoStart, startAnalysis, stopCamera]);
 
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-300 min-w-0">
-          <Sparkles className="w-4 h-4 shrink-0" />
-          <span className="truncate">
-            {geminiStatus === 'connected' ? t.pose.titleLive : t.pose.titleLocal}
-          </span>
-        </div>
+  const content = (
+    <div className="fixed inset-0 z-[100] w-full h-[100dvh] max-h-full flex justify-center bg-black overflow-hidden">
+      <div
+        data-testid="pose-camera-container"
+        className="w-full md:max-w-[480px] h-full bg-black flex flex-col overflow-hidden relative select-none"
+      >
+        {/* Top Compact Camera Bar */}
+        <header className="shrink-0 z-20 px-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-2 bg-slate-950 border-b border-white/10 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {onClose && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopCamera();
+                  onClose();
+                }}
+                className="w-8 h-8 rounded-full bg-white/12 text-white flex items-center justify-center active:scale-90 transition shrink-0"
+                aria-label={locale === 'en' ? 'Close AI Lens' : '关闭 AI 镜头'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+            <span className="text-xs font-extrabold text-white truncate">
+              {refTitle || (geminiStatus === 'connected' ? t.pose.titleLive : t.pose.titleLocal)}
+            </span>
+          </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(8);
-              setAiVoiceOn((v) => !v);
-            }}
-            className={`h-8 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 active:scale-95 transition ${
-              aiVoiceOn ? 'bg-cyan-400 text-slate-950' : 'bg-white/15 text-slate-300'
-            }`}
-          >
-            {aiVoiceOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-            <span>{aiVoiceOn ? t.pose.voiceOn : t.pose.voiceOff}</span>
-          </button>
-
-          {status === 'ready' && (
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
-                const next = facingMode === 'environment' ? 'user' : 'environment';
-                setFacingMode(next);
-                void startAnalysis(next);
+                triggerHaptic(8);
+                setAiVoiceOn((v) => !v);
               }}
-              className="h-8 px-2.5 rounded-full bg-white/15 text-white text-[11px] font-bold inline-flex items-center gap-1 active:scale-95 transition"
+              className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition ${
+                aiVoiceOn ? 'bg-cyan-400 text-slate-950' : 'bg-white/15 text-slate-300'
+              }`}
+              aria-label={aiVoiceOn ? t.pose.voiceOn : t.pose.voiceOff}
             >
-              <RefreshCw className="w-3 h-3" />
-              <span>{facingMode === 'environment' ? t.pose.rear : t.pose.front}</span>
+              {aiVoiceOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
-          )}
-        </div>
-      </div>
 
-      {/* Active Checkpoint Hold-to-Pass HUD */}
-      {activeCheckpoint && (
-        <div className="p-3 rounded-2xl bg-white/10 border border-white/10 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-white truncate">
-              {activeCheckpoint.title}
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-cyan-400/20 text-cyan-200 text-[11px] font-bold shrink-0">
-              {activeCheckpoint.cameraAngle === 'side'
-                ? locale === 'en'
-                  ? 'Side View'
-                  : '侧面拍摄'
-                : locale === 'en'
-                  ? 'Front View'
-                  : '正面拍摄'}
-            </span>
+            {status === 'ready' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = facingMode === 'environment' ? 'user' : 'environment';
+                  setFacingMode(next);
+                  void startAnalysis(next);
+                }}
+                className="w-8 h-8 rounded-full bg-white/15 text-white flex items-center justify-center active:scale-90 transition"
+                aria-label={facingMode === 'environment' ? t.pose.rear : t.pose.front}
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+            )}
+
+            {status === 'ready' && geminiStatus === 'connected' ? (
+              <button
+                type="button"
+                onClick={requestVisualFeedbackNow}
+                className="w-8 h-8 rounded-full bg-indigo-500 text-white flex items-center justify-center active:scale-90 transition"
+                aria-label={t.pose.askNow}
+                title={t.pose.askNow}
+              >
+                <MessageSquareHeart className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setBindSheetOpen(true)}
+                className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition ${
+                  geminiStatus === 'connected'
+                    ? 'bg-emerald-500/25 text-emerald-300'
+                    : 'bg-white/15 text-cyan-300'
+                }`}
+                aria-label={t.profile.geminiBind}
+                title={t.profile.geminiBind}
+              >
+                <KeyRound className="w-4 h-4" />
+              </button>
+            )}
           </div>
-          <div className="text-[11px] text-slate-200 leading-snug">
-            {checkpointHint || activeCheckpoint.passRule}
-          </div>
-          <div className="h-2 rounded-full bg-white/15 overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-150"
-              style={{ width: `${Math.round(holdProgress * 100)}%` }}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <span className="text-[11px] text-slate-300 tabular-nums">
-              {locale === 'en' ? 'Hold Steady' : '达标充能'}: {Math.round(holdProgress * 100)}%
-            </span>
+        </header>
+
+        {/* Split-Screen Standard Pose Reference */}
+        {refAnimType && refLayout === 'split' && (
+          <div
+            data-testid="pose-ref-split"
+            className="shrink-0 h-[34%] w-full relative bg-slate-50 border-b-2 border-cyan-400/70 overflow-hidden"
+          >
+          <TechniqueCanvas
+            animType={refAnimType}
+            l1ActiveHotspot={refHotspot || 'knees'}
+            lockedStepIdx={lockedStepIdx}
+            title={refTitle || ''}
+            caption=""
+            compact
+          />
+          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-slate-900/80 text-cyan-300 text-[10px] font-bold pointer-events-none">
+            {locale === 'en' ? 'Standard Pose' : '标准动作参考'}
+          </span>
+          <div className="absolute top-2 right-2 flex items-center gap-1">
             <button
               type="button"
-              onClick={triggerManualCheckpointPass}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 active:scale-95 transition ${
-                showParentRescue
-                  ? 'bg-emerald-400 text-slate-950 animate-pulse'
-                  : 'bg-white/15 text-emerald-300'
-              }`}
+              onClick={() => setRefLayout('pip')}
+              className="w-7 h-7 rounded-full bg-slate-900/75 text-white flex items-center justify-center active:scale-90 transition"
+              aria-label={locale === 'en' ? 'Switch to PiP' : '切回画中画'}
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{locale === 'en' ? 'Parent Pass →' : '家长判过 →'}</span>
+              <Minimize2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setRefLayout('hidden')}
+              className="w-7 h-7 rounded-full bg-slate-900/75 text-slate-200 flex items-center justify-center active:scale-90 transition"
+              aria-label={locale === 'en' ? 'Hide reference' : '隐藏标准动画'}
+            >
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       )}
 
-      {/* Clean Camera View (no rigid silhouette box — natural voice framing + subtle badge) */}
-      <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-black flex items-center justify-center">
+      {/* Main Camera Viewport (fills remaining height cleanly) */}
+      <div className="flex-1 min-h-0 relative bg-black overflow-hidden flex items-center justify-center">
+        {refAnimType && refLayout === 'pip' && (
+          <div
+            data-testid="pose-ref-pip"
+            role="button"
+            tabIndex={0}
+            onClick={() => setRefLayout('split')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setRefLayout('split');
+              }
+            }}
+            aria-label={locale === 'en' ? 'Expand standard pose comparison' : '展开上下分屏对照'}
+            className="absolute top-2.5 left-2.5 z-20 w-[120px] h-[88px] rounded-xl overflow-hidden border-2 border-cyan-400/85 shadow-lg bg-slate-50 cursor-pointer active:scale-95 transition"
+          >
+            <TechniqueCanvas
+              animType={refAnimType}
+              l1ActiveHotspot={refHotspot || 'knees'}
+              lockedStepIdx={lockedStepIdx}
+              title={refTitle || ''}
+              caption=""
+              compact
+            />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setRefLayout('hidden');
+              }}
+              className="absolute top-1 left-1 w-5 h-5 rounded-full bg-slate-900/75 text-white flex items-center justify-center"
+              aria-label={locale === 'en' ? 'Hide reference' : '隐藏标准动画'}
+            >
+              <X className="w-3 h-3" />
+            </button>
+            <span className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/75 text-cyan-300 flex items-center justify-center pointer-events-none">
+              <Maximize2 className="w-3 h-3" />
+            </span>
+          </div>
+        )}
+
+        {refAnimType && refLayout === 'hidden' && (
+          <button
+            type="button"
+            onClick={() => setRefLayout('pip')}
+            className="absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-slate-900/80 text-cyan-300 text-[11px] font-bold backdrop-blur-xs inline-flex items-center gap-1 active:scale-95 transition"
+          >
+            <Eye className="w-3 h-3" />
+            <span>{locale === 'en' ? 'Show Demo' : '标准动画'}</span>
+          </button>
+        )}
         <video
           ref={videoRef}
           playsInline
@@ -541,9 +654,9 @@ export function PoseAnalyzer({
 
         {status === 'ready' && (
           <div
-            className={`absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[11px] font-bold backdrop-blur-xs transition-opacity duration-500 ${
+            className={`absolute top-2.5 right-2.5 z-20 px-2.5 py-1 rounded-full text-[11px] font-bold backdrop-blur-xs transition-opacity duration-500 ${
               fullBodyReady
-                ? 'bg-emerald-500/80 text-white opacity-75'
+                ? 'bg-emerald-500/80 text-white opacity-80'
                 : 'bg-amber-500/90 text-slate-950 opacity-100'
             }`}
           >
@@ -579,9 +692,17 @@ export function PoseAnalyzer({
         )}
 
         {status === 'loading' && (
-          <div className="absolute inset-0 bg-slate-900/85 flex flex-col items-center justify-center p-5 text-center space-y-2">
+          <div className="absolute inset-0 bg-slate-900/85 flex flex-col items-center justify-center p-5 text-center space-y-2 pb-32">
             <div className="w-8 h-8 rounded-full border-3 border-cyan-400 border-t-transparent animate-spin" />
-            <div className="text-xs font-bold text-slate-200">{t.pose.loading}</div>
+            <div className="text-xs font-bold text-slate-200">
+              {isPoseModelCachedInMemory()
+                ? locale === 'en'
+                  ? 'Starting camera...'
+                  : '正在开启镜头…'
+                : locale === 'en'
+                  ? 'Starting camera & caching AI model (first time only)...'
+                  : '正在开启镜头并缓存 AI 模型（仅首次下载）…'}
+            </div>
           </div>
         )}
 
@@ -601,56 +722,87 @@ export function PoseAnalyzer({
           </div>
         )}
 
-        {status === 'ready' && (
-          <div className="absolute bottom-2 left-2 right-2 px-3 py-1.5 rounded-xl bg-slate-950/85 backdrop-blur-xs text-white text-xs font-bold truncate">
-            {analysis.summary}
+        {/* Bottom Translucent HUD Overlay (Checkpoint + 3 Metrics) */}
+        <div className="absolute bottom-0 inset-x-0 z-20 px-3 pt-6 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-black/92 via-black/75 to-transparent space-y-2">
+          {activeCheckpoint && (
+            <div className="p-2.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/10 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {checkpoints.length > 1 && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {checkpoints.map((cp, idx) => {
+                        const isPassed = passedCheckpointIds.includes(cp.id);
+                        const isAct = idx === activeCheckpointIdx;
+                        return (
+                          <button
+                            key={cp.id}
+                            type="button"
+                            onClick={() => onSelectCheckpoint?.(idx)}
+                            className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center transition ${
+                              isPassed
+                                ? 'bg-emerald-500 text-white'
+                                : isAct
+                                  ? 'bg-cyan-400 text-slate-950'
+                                  : 'bg-white/15 text-slate-300'
+                            }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <span className="text-xs font-extrabold text-white truncate">
+                    {activeCheckpoint.title}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={triggerManualCheckpointPass}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 active:scale-95 transition shrink-0 ${
+                    showParentRescue
+                      ? 'bg-emerald-400 text-slate-950 animate-pulse'
+                      : 'bg-white/15 text-emerald-300'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>{locale === 'en' ? 'Parent Pass →' : '家长判过 →'}</span>
+                </button>
+              </div>
+
+              <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-150"
+                  style={{ width: `${Math.round(holdProgress * 100)}%` }}
+                />
+              </div>
+
+              <div className="text-[11px] text-slate-200 truncate">
+                {status === 'ready'
+                  ? analysis.summary
+                  : checkpointHint || activeCheckpoint.passRule}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-1.5">
+            {analysis.metrics.map((m) => (
+              <div
+                key={m.label}
+                className={`p-2 rounded-xl border text-center backdrop-blur-md ${
+                  m.status === 'good'
+                    ? 'bg-emerald-500/20 border-emerald-400/30 text-emerald-200'
+                    : m.status === 'bad'
+                      ? 'bg-rose-500/25 border-rose-400/40 text-rose-200'
+                      : 'bg-slate-900/75 border-white/15 text-slate-200'
+                }`}
+              >
+                <div className="text-[10px] opacity-85 truncate">{m.label}</div>
+                <div className="text-xs font-extrabold tabular-nums">{m.value}</div>
+              </div>
+            ))}
           </div>
-        )}
-      </div>
-
-      {status === 'ready' && geminiStatus === 'connected' && (
-        <button
-          type="button"
-          onClick={requestVisualFeedbackNow}
-          className="w-full h-10 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/30 text-indigo-100 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
-        >
-          <MessageSquareHeart className="w-4 h-4 text-cyan-300" />
-          <span>{t.pose.askNow}</span>
-        </button>
-      )}
-
-      {geminiStatus !== 'connected' && (
-        <button
-          type="button"
-          onClick={() => setBindSheetOpen(true)}
-          className="w-full h-9 rounded-xl bg-white/10 hover:bg-white/15 text-cyan-200 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
-        >
-          <KeyRound className="w-3.5 h-3.5" />
-          <span>
-            {locale === 'en'
-              ? 'Bind AI Studio Key for Live Coach Vision'
-              : '绑定 AI Studio Key 解锁真人视觉点评'}
-          </span>
-        </button>
-      )}
-
-      <div className="grid grid-cols-3 gap-2">
-        {analysis.metrics.map((m) => (
-          <div
-            key={m.label}
-            className={`p-2.5 rounded-xl border text-center ${
-              m.status === 'good'
-                ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
-                : m.status === 'bad'
-                  ? 'bg-rose-500/20 border-rose-400/40 text-rose-200'
-                  : 'bg-white/10 border-white/10 text-slate-200'
-            }`}
-          >
-            <div className="text-[11px] opacity-85">{m.label}</div>
-            <div className="text-sm font-extrabold tabular-nums mt-0.5">{m.value}</div>
-            <div className="text-[11px] opacity-90 truncate mt-0.5">{m.hint}</div>
-          </div>
-        ))}
+        </div>
       </div>
 
       <BottomSheet
@@ -661,6 +813,12 @@ export function PoseAnalyzer({
       >
         <AiStudioBindPanel onBound={() => setBindSheetOpen(false)} />
       </BottomSheet>
+      </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(content, document.body);
+  }
+  return content;
 }

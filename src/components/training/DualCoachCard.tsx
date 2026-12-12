@@ -27,7 +27,7 @@ export function DualCoachCard({ title, script }: DualCoachCardProps) {
   };
 
   return (
-    <section className="app-card p-4 space-y-3">
+    <section className="app-card p-3.5 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-indigo-500" />
@@ -38,28 +38,28 @@ export function DualCoachCard({ title, script }: DualCoachCardProps) {
         <button
           type="button"
           onClick={handleToggleSpeak}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold active:scale-95 transition ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold active:scale-95 transition ${
             isCoachSpeaking
               ? 'bg-indigo-600 text-white shadow-xs'
               : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
           }`}
         >
           {isCoachSpeaking ? (
-            <VolumeX className="w-3.5 h-3.5" />
+            <VolumeX className="w-3 h-3" />
           ) : (
-            <Volume2 className="w-3.5 h-3.5" />
+            <Volume2 className="w-3 h-3" />
           )}
           <span>{isCoachSpeaking ? t.coachCard.stop : t.coachCard.listen}</span>
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5">
-        <div className="p-3 rounded-2xl bg-cyan-50/80 border border-cyan-200/60 space-y-1">
+      <div className="grid grid-cols-1 gap-2">
+        <div className="p-2.5 rounded-2xl bg-cyan-50/80 border border-cyan-200/60 space-y-0.5">
           <div className="text-[11px] font-extrabold text-cyan-800">{t.coachCard.learner}</div>
           <p className="text-xs text-slate-800 leading-relaxed">{script.learnerCue}</p>
         </div>
 
-        <div className="p-3 rounded-2xl bg-amber-50/80 border border-amber-200/60 space-y-1">
+        <div className="p-2.5 rounded-2xl bg-amber-50/80 border border-amber-200/60 space-y-0.5">
           <div className="text-[11px] font-extrabold text-amber-800">{t.coachCard.helper}</div>
           <p className="text-xs text-slate-800 leading-relaxed">{script.helperCue}</p>
         </div>

@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Award,
   Check,
-  ChevronDown,
+  FastForward,
+  Headphones,
+  Mic,
   Pause,
   Play,
   RotateCcw,
@@ -15,7 +17,6 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { getDrillMeta } from '../../data/checkpoints';
 import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
 import { useProgressStore } from '../../store/ProgressContext';
 import { useTimerStore } from '../../store/TimerContext';
@@ -27,18 +28,14 @@ import { StepLearn } from './StepLearn';
 import { StepPrep } from './StepPrep';
 import { StepReview } from './StepReview';
 
-function parseMinutes(durationStr: string): number {
-  const m = durationStr.match(/\d+/);
-  return m ? Number(m[0]) : 5;
-}
-
 export function GuidedSessionView() {
   const {
     state,
     locale,
     t,
     lessons,
-    l1Modules,
+    lessonModules,
+    activeModule,
     safetyItems,
     timerPhases,
     currentLesson,
@@ -46,13 +43,27 @@ export function GuidedSessionView() {
     setTrainingStep,
     activeModuleIdx,
     selectModule,
+    markDrillDone,
     closeSession,
     toggleCompleteLesson,
     selectLesson,
     celebrationBadge,
     dismissCelebration,
   } = useProgressStore();
-  const { voiceEnabled, toggleVoiceEnabled } = useCoachVoiceStore();
+  const {
+    voiceEnabled,
+    coachVerbosity,
+    cycleCoachVerbosity,
+    isCoachSpeaking,
+    currentSubtitle,
+    isMicListening,
+    startPushToTalk,
+    stopPushToTalk,
+    geminiStatus,
+    replayPageCoach,
+    stopCoachSpeaking,
+    skipCoachSegment,
+  } = useCoachVoiceStore();
   const {
     timerPhase,
     timerLabel,
@@ -69,9 +80,16 @@ export function GuidedSessionView() {
     hideTimer,
   } = useTimerStore();
 
-  const [phaseMenuOpen, setPhaseMenuOpen] = useState(false);
   const [safetyWarnOpen, setSafetyWarnOpen] = useState(false);
   const [kidTimerOpen, setKidTimerOpen] = useState(false);
+  const [coachSheetOpen, setCoachSheetOpen] = useState(false);
+  const scrollRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [trainingStep, activeModuleIdx]);
 
   const steps: { id: TrainingStep; label: string }[] = [
     { id: 'prep', label: t.session.steps.prep },
@@ -84,67 +102,46 @@ export function GuidedSessionView() {
   const isLessonDone = state.completedLessons.includes(currentLesson.id);
   const hasNextLesson = currentLesson.id < lessons.length;
 
-  const isL1 = currentLesson.id === 1;
-  const totalModules = isL1 ? l1Modules.length : currentLesson.drills.length;
+  const totalModules = lessonModules.length;
   const hasNextModule = trainingStep === 'learn' && activeModuleIdx < totalModules - 1;
-  const activeL1Mod = l1Modules[activeModuleIdx] || l1Modules[0];
-  const activeDrill = currentLesson.drills[activeModuleIdx] || currentLesson.drills[0];
   const doneDrills = state.completedDrills[currentLesson.id] || [];
-  const isCurrentModuleDone = activeDrill ? doneDrills.includes(activeDrill.id) : false;
+  const isCurrentModuleDone = activeModule ? doneDrills.includes(activeModule.id) : false;
 
   const totalSec = Math.max(1, timerTotalSeconds);
   const mins = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
   const secs = String(remainingSeconds % 60).padStart(2, '0');
   const timerPct = Math.min(100, Math.round(((totalSec - remainingSeconds) / totalSec) * 100));
 
-  const standbyConfig = (() => {
+  const recommendedMinutes =
+    trainingStep === 'prep'
+      ? 5
+      : trainingStep === 'cooldown'
+        ? 5
+        : trainingStep === 'learn' && activeModule
+          ? activeModule.durationMin
+          : null;
+
+  const startRecommendedTimer = () => {
+    triggerHaptic(10);
     if (trainingStep === 'prep') {
-      return {
-        title: t.session.standby.prepTitle,
-        subtitle: t.session.standby.prepSub,
-        btnLabel: t.session.standby.prepBtn,
-        onStart: () => startTimerPhase('warmup'),
-      };
-    }
-    if (trainingStep === 'learn') {
-      const modTitle = isL1
-        ? activeL1Mod.shortTitle
-        : activeDrill.title.replace(/（.*）$|\s*\(.*\)$/, '');
-      const modMinutes = isL1
-        ? parseMinutes(activeL1Mod.duration)
-        : getDrillMeta(currentLesson, activeModuleIdx, locale).durationMin;
-      return {
-        title: isCurrentModuleDone
-          ? `${t.session.standby.learnDoneTitle}: ${modTitle}`
-          : `${t.session.standby.learnTodoTitle}: ${modTitle}`,
-        subtitle: isCurrentModuleDone
-          ? `${t.session.standby.learnDoneSub} ${modMinutes} min`
-          : `${modMinutes} min · ${t.session.standby.learnTodoSub}`,
-        btnLabel: `${locale === 'en' ? 'Start' : '开始'} ${modMinutes}:00`,
-        onStart: () =>
-          startCustomTimer(
-            modTitle,
-            modMinutes * 60,
-            activeDrill
-              ? { lessonId: currentLesson.id, drillId: activeDrill.id, title: modTitle }
-              : undefined
-          ),
-      };
+      startTimerPhase('warmup');
+      return;
     }
     if (trainingStep === 'cooldown') {
-      return {
-        title: t.session.standby.cooldownTitle,
-        subtitle: t.session.standby.cooldownSub,
-        btnLabel: t.session.standby.cooldownBtn,
-        onStart: () => startTimerPhase('cooldown'),
-      };
+      startTimerPhase('cooldown');
+      return;
     }
-    return null;
-  })();
+    if (trainingStep === 'learn' && activeModule) {
+      startCustomTimer(activeModule.shortTitle, activeModule.durationMin * 60, {
+        lessonId: currentLesson.id,
+        drillId: activeModule.id,
+        title: activeModule.shortTitle,
+      });
+    }
+  };
 
   const goStep = (idx: number, bypassSafetyWarn = false) => {
     if (idx < 0 || idx >= steps.length) return;
-    // Soft safety confirmation if leaving Prep without checking core gear
     if (
       !bypassSafetyWarn &&
       trainingStep === 'prep' &&
@@ -159,14 +156,39 @@ export function GuidedSessionView() {
       abortModuleTimer();
     }
     setTrainingStep(steps[idx].id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleLearnPrimaryAction = () => {
+    if (!isCurrentModuleDone && activeModule) {
+      markDrillDone(currentLesson.id, activeModule.id);
+    }
+    if (hasNextModule) {
+      abortModuleTimer();
+      selectModule(activeModuleIdx + 1);
+    } else {
+      goStep(currentIdx + 1);
+    }
+  };
+
+  const isLive = geminiStatus === 'connected';
+  const verbosityLabel =
+    locale === 'en'
+      ? coachVerbosity === 'full'
+        ? 'Full'
+        : coachVerbosity === 'brief'
+          ? 'Brief'
+          : 'Muted'
+      : coachVerbosity === 'full'
+        ? '全量'
+        : coachVerbosity === 'brief'
+          ? '精简'
+          : '静音';
+
   return (
-    <div className="min-h-screen bg-[#F2F2F7] flex flex-col">
-      {/* Top App Navigation + Story Progress Bar */}
-      <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-black/[0.06] pt-safe">
-        <div className="px-4 pt-2.5 pb-3 space-y-2.5">
+    <div className="h-full bg-[#F2F2F7] flex flex-col overflow-hidden">
+      {/* Docked Native Top App Bar */}
+      <header className="shrink-0 z-30 bg-white border-b border-black/[0.07] pt-[calc(0.75rem+env(safe-area-inset-top,0px))]">
+        <div className="px-3.5 pb-2.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -174,39 +196,89 @@ export function GuidedSessionView() {
                 abortModuleTimer();
                 closeSession();
               }}
-              className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center active:scale-90 transition"
+              className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center active:scale-90 transition shrink-0"
               aria-label={t.session.exit}
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
 
-            <div className="text-center min-w-0">
-              <div className="text-[11px] font-bold text-indigo-600">
-                {locale === 'en' ? `Lesson ${currentLesson.id}` : `第 ${currentLesson.id} 课`} ·{' '}
+            <div className="text-center min-w-0 flex-1">
+              <div className="text-[11px] font-bold text-indigo-600 truncate">
+                {locale === 'en' ? `L${currentLesson.id}` : `第 ${currentLesson.id} 课`} ·{' '}
                 {steps[currentIdx]?.label}
+                {trainingStep === 'learn' && totalModules > 0
+                  ? ` (${activeModuleIdx + 1}/${totalModules})`
+                  : ''}
               </div>
-              <div className="text-xs font-extrabold text-slate-900 truncate max-w-[190px]">
+              <div className="text-xs font-extrabold text-slate-900 truncate">
                 {currentLesson.title.replace(/^(第 \d+ 课：|Lesson \d+: )/, '')}
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {/* Compact Timer Pill */}
+              {isTimerVisible ? (
+                <button
+                  type="button"
+                  onClick={() => setKidTimerOpen(true)}
+                  className="h-8 px-2.5 rounded-full bg-slate-900 text-white text-[11px] font-extrabold tabular-nums inline-flex items-center gap-1.5 active:scale-95 transition"
+                  aria-label={t.session.timerLabel}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isTimerRunning ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                    }`}
+                  />
+                  <span>
+                    {mins}:{secs}
+                  </span>
+                </button>
+              ) : (
+                recommendedMinutes !== null && (
+                  <button
+                    type="button"
+                    onClick={startRecommendedTimer}
+                    className="h-8 px-2.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 active:scale-95 transition"
+                    aria-label={t.session.timerLabel}
+                  >
+                    <Timer className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>{recommendedMinutes}m</span>
+                  </button>
+                )
+              )}
+
+              {/* Unified Coach Voice Pill */}
               <button
                 type="button"
-                onClick={toggleVoiceEnabled}
-                className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition ${
-                  voiceEnabled ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-400'
+                onClick={() => setCoachSheetOpen(true)}
+                className={`h-8 px-2.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 active:scale-95 transition ${
+                  !voiceEnabled
+                    ? 'bg-slate-100 text-slate-400'
+                    : isCoachSpeaking
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'bg-indigo-50 text-indigo-700'
                 }`}
                 aria-label={voiceEnabled ? t.session.voiceOn : t.session.voiceOff}
               >
-                {voiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                {!voiceEnabled ? (
+                  <VolumeX className="w-3.5 h-3.5" />
+                ) : isLive ? (
+                  <Headphones className="w-3.5 h-3.5" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {!voiceEnabled
+                    ? t.coachOrb.muted
+                    : isLive
+                      ? t.coachOrb.live
+                      : t.session.coachMenu}
+                </span>
               </button>
-              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-[11px] font-bold text-slate-600">
-                {currentIdx + 1}/4
-              </span>
             </div>
           </div>
 
+          {/* 4-Step Segmented Progress Bar */}
           <div className="grid grid-cols-4 gap-1.5">
             {steps.map((s, idx) => {
               const active = idx === currentIdx;
@@ -216,7 +288,7 @@ export function GuidedSessionView() {
                   key={s.id}
                   type="button"
                   onClick={() => goStep(idx)}
-                  className="py-1 flex flex-col items-center gap-1"
+                  className="py-0.5 flex flex-col items-center gap-1"
                 >
                   <div
                     className={`w-full h-1.5 rounded-full transition-all duration-300 ${
@@ -235,231 +307,124 @@ export function GuidedSessionView() {
             })}
           </div>
         </div>
+
+        {/* Docked 1-Line Live Subtitle Strip (never covers bottom controls) */}
+        {isCoachSpeaking && currentSubtitle && (
+          <div className="bg-slate-900 text-white px-3.5 py-2 flex items-center justify-between gap-2 border-t border-white/10">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="flex items-end gap-0.5 h-3 shrink-0">
+                <span className="w-0.5 h-2 bg-cyan-300 rounded-full animate-pulse" />
+                <span className="w-0.5 h-3 bg-cyan-400 rounded-full animate-pulse" />
+                <span className="w-0.5 h-1.5 bg-cyan-300 rounded-full animate-pulse" />
+              </span>
+              <span className="text-xs text-slate-100 truncate">{currentSubtitle}</span>
+            </div>
+            <button
+              type="button"
+              onClick={skipCoachSegment}
+              className="shrink-0 px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-bold text-cyan-300 inline-flex items-center gap-1 active:scale-95"
+            >
+              <FastForward className="w-3 h-3" />
+              <span>{locale === 'en' ? 'Skip' : '跳过'}</span>
+            </button>
+          </div>
+        )}
       </header>
 
-      {/* Scrollable Step Body */}
-      <main className="flex-1 px-4 pt-4 pb-44">
+      {/* Scrollable Step Body (StepLearn owns its own pinned stage + lower scroll area) */}
+      <main
+        ref={scrollRef}
+        className={
+          trainingStep === 'learn'
+            ? 'flex-1 min-h-0 flex flex-col overflow-hidden px-3.5 pt-2 pb-2'
+            : 'flex-1 min-h-0 overflow-y-auto app-scroll-area px-4 pt-3.5 pb-6'
+        }
+      >
         {trainingStep === 'prep' && <StepPrep />}
         {trainingStep === 'learn' && <StepLearn />}
         {trainingStep === 'cooldown' && <StepCooldown />}
         {trainingStep === 'review' && <StepReview />}
       </main>
 
-      {/* Unified Two-Tier Floating Bottom Bar */}
-      <div className="fixed bottom-3 inset-x-0 z-40 flex justify-center pointer-events-none pb-safe">
-        <div className="w-full max-w-[440px] px-3 space-y-2">
-          {isTimerVisible && phaseMenuOpen && (
-            <div className="pointer-events-auto grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-slate-900/95 backdrop-blur-xl border border-white/10 shadow-xl animate-pop">
-              {(['warmup', 'core', 'cooldown'] as TimerPhase[]).map((p) => {
-                const active = p === timerPhase;
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => {
-                      switchTimerPhase(p);
-                      setPhaseMenuOpen(false);
-                    }}
-                    className={`py-2 px-2 rounded-xl text-[11px] font-bold transition ${
-                      active ? 'bg-cyan-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    {timerPhases[p].label}
-                  </button>
-                );
-              })}
-            </div>
+      {/* Docked Native Bottom Action Bar */}
+      <footer className="shrink-0 z-30 bg-white border-t border-black/[0.08] px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+        <div className="flex items-center gap-2">
+          {(currentIdx > 0 || (trainingStep === 'learn' && activeModuleIdx > 0)) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (trainingStep === 'learn' && activeModuleIdx > 0) {
+                  abortModuleTimer();
+                  selectModule(activeModuleIdx - 1);
+                } else {
+                  goStep(currentIdx - 1);
+                }
+              }}
+              className="h-12 px-4 rounded-2xl bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 active:scale-95 transition shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>
+                {trainingStep === 'learn' && activeModuleIdx > 0
+                  ? t.session.prevModule
+                  : t.session.prevStep}
+              </span>
+            </button>
           )}
 
-          <div className="pointer-events-auto rounded-[26px] bg-white/94 backdrop-blur-xl shadow-[0_12px_36px_rgba(15,23,42,0.16)] border border-black/[0.06] overflow-hidden">
-            {isTimerVisible ? (
-              <div className="relative bg-slate-900 text-white px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => setPhaseMenuOpen((o) => !o)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/12 text-cyan-300 text-[11px] font-bold active:scale-95 transition shrink-0 max-w-[110px]"
-                  >
-                    <span className="truncate">{timerLabel}</span>
-                    <ChevronDown
-                      className={`w-3 h-3 shrink-0 transition-transform ${
-                        phaseMenuOpen ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setKidTimerOpen(true)}
-                    className="text-lg font-extrabold tracking-tight tabular-nums underline decoration-cyan-400/50 underline-offset-4"
-                    title={locale === 'en' ? 'Kid Big-Screen Timer' : '大字儿童模式'}
-                  >
-                    {mins}:{secs}
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={toggleTimerRunning}
-                    className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition ${
-                      isTimerRunning ? 'bg-amber-500 text-white' : 'bg-cyan-400 text-slate-950'
-                    }`}
-                    aria-label={locale === 'en' ? 'Toggle Timer' : '暂停或继续计时'}
-                  >
-                    {isTimerRunning ? (
-                      <Pause className="w-3.5 h-3.5" />
-                    ) : (
-                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetTimer}
-                    className="w-8 h-8 rounded-full bg-white/10 text-slate-200 flex items-center justify-center active:scale-90 transition"
-                    aria-label={locale === 'en' ? 'Reset Timer' : '重置计时'}
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPhaseMenuOpen(false);
-                      hideTimer();
-                    }}
-                    className="w-8 h-8 rounded-full bg-white/10 text-slate-300 flex items-center justify-center active:scale-90 transition"
-                    aria-label={locale === 'en' ? 'Close Timer' : '关闭计时'}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="absolute bottom-0 inset-x-0 h-[2px] bg-white/10">
-                  <div
-                    className="h-full bg-gradient-to-r from-indigo-400 to-cyan-400 transition-all duration-300"
-                    style={{ width: `${timerPct}%` }}
-                  />
-                </div>
-              </div>
-            ) : (
-              standbyConfig && (
-                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                        trainingStep === 'learn' && isCurrentModuleDone
-                          ? 'bg-emerald-50 text-emerald-600'
-                          : 'bg-indigo-50 text-indigo-600'
-                      }`}
-                    >
-                      {trainingStep === 'learn' && isCurrentModuleDone ? (
-                        <Check className="w-4 h-4" strokeWidth={2.5} />
-                      ) : (
-                        <Timer className="w-4 h-4" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold text-slate-900 truncate">
-                        {standbyConfig.title}
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        {standbyConfig.subtitle}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={standbyConfig.onStart}
-                    className="shrink-0 h-8 px-3 rounded-full bg-slate-900 text-white text-xs font-extrabold flex items-center gap-1 active:scale-95 transition"
-                  >
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>{standbyConfig.btnLabel}</span>
-                  </button>
-                </div>
-              )
-            )}
-
-            <div
-              className={`p-2.5 flex items-center gap-2 ${
-                isTimerVisible || standbyConfig ? 'border-t border-slate-100' : ''
-              }`}
+          {currentIdx < steps.length - 1 ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (trainingStep === 'learn') {
+                  handleLearnPrimaryAction();
+                } else {
+                  goStep(currentIdx + 1);
+                }
+              }}
+              className="flex-1 h-12 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-white font-extrabold text-sm shadow-md shadow-indigo-500/20 flex items-center justify-center gap-1.5 active:scale-[0.97] transition px-3"
             >
-              {currentIdx > 0 && (
+              <span className="truncate">
+                {currentIdx === 0 && t.session.nextToLearn}
+                {currentIdx === 1 &&
+                  (hasNextModule
+                    ? `${isCurrentModuleDone ? t.session.nextModule : t.session.completeAndNext} (${activeModuleIdx + 1}/${totalModules})`
+                    : isCurrentModuleDone
+                      ? t.session.nextToCooldown
+                      : t.session.completeAndStretch)}
+                {currentIdx === 2 && t.session.nextToReview}
+              </span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+          ) : (
+            <div className="flex-1 flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={toggleCompleteLesson}
+                className={`flex-1 h-12 rounded-2xl text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-1.5 active:scale-[0.97] transition truncate px-3 ${
+                  isLessonDone
+                    ? 'bg-emerald-600 shadow-emerald-500/20'
+                    : 'bg-gradient-to-r from-indigo-600 to-cyan-500 shadow-indigo-500/20'
+                }`}
+              >
+                <Check className="w-4 h-4 shrink-0" strokeWidth={2.6} />
+                <span className="truncate">
+                  {isLessonDone ? t.session.markedPassed : t.session.markPassed}
+                </span>
+              </button>
+              {hasNextLesson && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (trainingStep === 'learn' && activeModuleIdx > 0) {
-                      abortModuleTimer();
-                      selectModule(activeModuleIdx - 1);
-                    } else {
-                      goStep(currentIdx - 1);
-                    }
-                  }}
-                  className="h-11 px-4 rounded-2xl bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 active:scale-95 transition shrink-0"
+                  onClick={() => selectLesson(currentLesson.id + 1, true, 'prep')}
+                  className="h-12 px-3.5 rounded-2xl bg-slate-900 text-white font-bold text-xs flex items-center gap-1 active:scale-95 transition shrink-0"
                 >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>
-                    {trainingStep === 'learn' && activeModuleIdx > 0
-                      ? t.session.prevModule
-                      : t.session.prevStep}
-                  </span>
+                  <span>{t.session.nextLesson}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
-              )}
-
-              {currentIdx < steps.length - 1 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (hasNextModule) {
-                      abortModuleTimer();
-                      selectModule(activeModuleIdx + 1);
-                    } else {
-                      goStep(currentIdx + 1);
-                    }
-                  }}
-                  className="flex-1 h-11 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-white font-extrabold text-sm shadow-md shadow-indigo-500/20 flex items-center justify-center gap-1.5 active:scale-[0.97] transition"
-                >
-                  <span className="truncate">
-                    {currentIdx === 0 && t.session.nextToLearn}
-                    {currentIdx === 1 &&
-                      (hasNextModule
-                        ? `${t.session.nextModule} (${activeModuleIdx + 1}/${totalModules})`
-                        : t.session.nextToCooldown)}
-                    {currentIdx === 2 && t.session.nextToReview}
-                  </span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-              ) : (
-                <div className="flex-1 flex items-center gap-2 min-w-0">
-                  <button
-                    type="button"
-                    onClick={toggleCompleteLesson}
-                    className={`flex-1 h-11 rounded-2xl text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-1.5 active:scale-[0.97] transition truncate px-3 ${
-                      isLessonDone
-                        ? 'bg-emerald-600 shadow-emerald-500/20'
-                        : 'bg-gradient-to-r from-indigo-600 to-cyan-500 shadow-indigo-500/20'
-                    }`}
-                  >
-                    <Check className="w-4 h-4 shrink-0" strokeWidth={2.6} />
-                    <span className="truncate">
-                      {isLessonDone ? t.session.markedPassed : t.session.markPassed}
-                    </span>
-                  </button>
-                  {hasNextLesson && (
-                    <button
-                      type="button"
-                      onClick={() => selectLesson(currentLesson.id + 1, true, 'prep')}
-                      className="h-11 px-3.5 rounded-2xl bg-slate-900 text-white font-bold text-xs flex items-center gap-1 active:scale-95 transition shrink-0"
-                    >
-                      <span>{t.session.nextLesson}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
               )}
             </div>
-          </div>
+          )}
         </div>
-      </div>
+      </footer>
 
       {/* Soft Safety Reminder Sheet */}
       <BottomSheet
@@ -498,14 +463,119 @@ export function GuidedSessionView() {
         </div>
       </BottomSheet>
 
-      {/* Kid-friendly Big-Number Timer Mode */}
+      {/* Unified Coach Voice Control Sheet */}
+      <BottomSheet
+        open={coachSheetOpen}
+        onClose={() => setCoachSheetOpen(false)}
+        title={locale === 'en' ? 'Voice Coach Controls' : 'AI 语音私教控制'}
+        subtitle={
+          isLive
+            ? locale === 'en'
+              ? 'Gemini Live connected'
+              : 'Gemini Live 私教已连接'
+            : locale === 'en'
+              ? 'Local offline voice'
+              : '本地离线语音播报'
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={cycleCoachVerbosity}
+              className="h-11 px-3 rounded-2xl bg-slate-100 text-slate-800 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+            >
+              {coachVerbosity === 'muted' ? (
+                <VolumeX className="w-4 h-4 text-slate-400" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-indigo-600" />
+              )}
+              <span>
+                {locale === 'en' ? `Verbosity: ${verbosityLabel}` : `私教话量：${verbosityLabel}`}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (isCoachSpeaking) {
+                  stopCoachSpeaking();
+                } else {
+                  replayPageCoach();
+                }
+                setCoachSheetOpen(false);
+              }}
+              className="h-11 px-3 rounded-2xl bg-indigo-600 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>
+                {isCoachSpeaking
+                  ? locale === 'en'
+                    ? 'Stop Speaking'
+                    : '停止播报'
+                  : locale === 'en'
+                    ? 'Replay Guidance'
+                    : '重听本页讲解'}
+              </span>
+            </button>
+          </div>
+
+          {isLive && (
+            <button
+              type="button"
+              onPointerDown={() => {
+                void startPushToTalk();
+              }}
+              onPointerUp={stopPushToTalk}
+              onPointerCancel={stopPushToTalk}
+              onPointerLeave={stopPushToTalk}
+              className={`w-full h-12 rounded-2xl text-xs font-extrabold inline-flex items-center justify-center gap-2 transition active:scale-95 ${
+                isMicListening
+                  ? 'bg-rose-500 text-white animate-pulse'
+                  : 'bg-slate-900 text-cyan-300'
+              }`}
+            >
+              <Mic className="w-4 h-4" />
+              <span>
+                {isMicListening
+                  ? locale === 'en'
+                    ? 'Listening... Release to send'
+                    : '正在听... 松开提问'
+                  : locale === 'en'
+                    ? 'Hold to Ask Gemini Live Coach'
+                    : '按住向 Gemini Live 私教提问'}
+              </span>
+            </button>
+          )}
+        </div>
+      </BottomSheet>
+
+      {/* Kid-friendly Big-Number Timer & Phase Control Sheet */}
       <BottomSheet
         open={kidTimerOpen}
         onClose={() => setKidTimerOpen(false)}
         title={locale === 'en' ? 'Kid Challenge Timer' : '宝贝大字挑战计时'}
         subtitle={timerLabel}
       >
-        <div className="py-4 text-center space-y-5">
+        <div className="py-3 text-center space-y-5">
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100">
+            {(['warmup', 'core', 'cooldown'] as TimerPhase[]).map((p) => {
+              const active = p === timerPhase;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => switchTimerPhase(p)}
+                  className={`py-2 px-2 rounded-xl text-[11px] font-bold transition ${
+                    active ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
+                  }`}
+                >
+                  {timerPhases[p].label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="text-6xl font-black tracking-tight tabular-nums text-indigo-600">
             {mins}:{secs}
           </div>
@@ -515,7 +585,7 @@ export function GuidedSessionView() {
               style={{ width: `${timerPct}%` }}
             />
           </div>
-          <div className="flex items-center justify-center gap-3">
+          <div className="flex items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={toggleTimerRunning}
@@ -530,6 +600,16 @@ export function GuidedSessionView() {
               className="h-12 px-4 rounded-2xl bg-slate-100 text-slate-700 text-sm font-bold"
             >
               {t.toolkit.reset}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                hideTimer();
+                setKidTimerOpen(false);
+              }}
+              className="h-12 px-4 rounded-2xl bg-rose-50 text-rose-600 text-sm font-bold"
+            >
+              {locale === 'en' ? 'Close' : '关闭'}
             </button>
           </div>
         </div>

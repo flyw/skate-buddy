@@ -488,5 +488,117 @@ export function evaluateCheckpoint(
         framingHint: null,
       };
     }
+
+    case 'wide_stance_squat': {
+      const spreadX = lAnkle && rAnkle ? Math.abs(lAnkle.x - rAnkle.x) : 0;
+      const matched = kneeAngle <= 155 && (spreadX > 0.14 || kneeAngle <= 148);
+      return {
+        matched,
+        hint: matched
+          ? isEn
+            ? 'Great wide lemon squat! Now squeeze toes in!'
+            : '宽距下蹲到位！准备脚尖内扣收拢！'
+          : isEn
+            ? 'Spread feet slightly wider than shoulders and bend knees'
+            : '双脚分开略宽于肩，屈膝蹲低',
+        framingHint: null,
+      };
+    }
+
+    case 'heel_brake_stance': {
+      const staggerX = lAnkle && rAnkle ? Math.abs(lAnkle.x - rAnkle.x) : 0;
+      const matched =
+        kneeAngle <= 152 &&
+        leanDeg >= 6 &&
+        leanDeg <= 36 &&
+        (staggerX > 0.06 || kneeAngle <= 145);
+      return {
+        matched,
+        hint: matched
+          ? isEn
+            ? 'Solid heel-brake stance! Weight on back leg!'
+            : '后跟刹车姿势标准！重心稳坐后脚！'
+          : leanDeg < 6
+            ? isEn
+              ? 'Lean slightly forward—never lean back!'
+              : '上身微前倾，千万别向后仰！'
+            : isEn
+              ? 'Sit weight onto bent back leg and extend brake foot half a step'
+              : '后腿深蹲承重，刹车脚向前伸出半步',
+        framingHint: null,
+      };
+    }
+
+    case 'side_push_extend': {
+      const lateralSpread = lAnkle && rAnkle ? Math.abs(lAnkle.x - rAnkle.x) : 0;
+      const matched = kneeAngle <= 158 && (lateralSpread > 0.12 || leanDeg >= 6);
+      return {
+        matched,
+        hint: matched
+          ? isEn
+            ? 'Strong side push! Pull skate back in!'
+            : '侧后蹬地有力！迅速收脚并拢！'
+          : isEn
+            ? 'Bend support knee and push other skate out to the side-back'
+            : '支撑腿屈膝，另一脚向侧后方蹬出',
+        framingHint: null,
+      };
+    }
+
+    case 'scissor_stance': {
+      const staggerX = lAnkle && rAnkle ? Math.abs(lAnkle.x - rAnkle.x) : 0;
+      const matched =
+        kneeAngle <= 156 &&
+        leanDeg >= 4 &&
+        leanDeg <= 36 &&
+        (staggerX > 0.05 || kneeAngle <= 148);
+      return {
+        matched,
+        hint: matched
+          ? isEn
+            ? 'Solid scissor stance! Lean knees into the turn!'
+            : '剪刀步稳了！双膝向弯内微倾！'
+          : isEn
+            ? 'Stagger one skate half a boot ahead and bend both knees'
+            : '双脚一前一后错开半个鞋位，同时屈膝下蹲',
+        framingHint: null,
+      };
+    }
+
+    case 'single_foot_straight': {
+      const ankleDiff = lAnkle && rAnkle ? Math.abs(lAnkle.y - rAnkle.y) : 0;
+      const matched = kneeAngle <= 162 && leanDeg <= 28 && ankleDiff > 0.022;
+      return {
+        matched,
+        hint: matched
+          ? isEn
+            ? 'Clean single-foot balance! Keep ankle upright!'
+            : '单脚直滑稳住啦！保持脚踝挺直！'
+          : isEn
+            ? 'Stack weight over support skate and lift the other foot 1–2 cm'
+            : '重心完全压到支撑脚，另一只脚轻抬离地 1–2 厘米',
+        framingHint: null,
+      };
+    }
+
+    case 't_stop_stance': {
+      const offsetX = lAnkle && rAnkle ? Math.abs(lAnkle.x - rAnkle.x) : 0;
+      const matched =
+        kneeAngle <= 156 &&
+        leanDeg >= 4 &&
+        leanDeg <= 34 &&
+        (offsetX > 0.06 || kneeAngle <= 148);
+      return {
+        matched,
+        hint: matched
+          ? isEn
+            ? 'Great T-stop alignment! 90% weight on front skate!'
+            : 'T 刹姿势标准！重心 90% 留在前脚！'
+          : isEn
+            ? 'Keep 90% weight on bent front leg and place rear skate perpendicular behind heel'
+            : '前脚屈膝承重 90%，后脚垂直贴近前脚后跟呈 T 字',
+        framingHint: null,
+      };
+    }
   }
 }

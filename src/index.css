@@ -2,6 +2,14 @@
 
 @layer base {
   html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  html,
   body {
     background-color: #f2f2f7;
     color: #0f172a;
@@ -42,6 +50,11 @@
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+.app-scroll-area {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
 .app-card {
   background-color: #ffffff;
   border-radius: 22px;
@@ -54,7 +67,7 @@
     opacity: 0;
   }
   100% {
-    transform: scale(1);
+    transform: none;
     opacity: 1;
   }
 }
@@ -64,12 +77,27 @@
     transform: translateY(100%);
   }
   100% {
-    transform: translateY(0);
+    transform: none;
+  }
+}
+
+@keyframes pushIn {
+  0% {
+    transform: translateX(20px);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
   }
 }
 
 .animate-pop {
   animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-push-in {
+  animation: pushIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-slide-up {

@@ -15,8 +15,8 @@ export default defineConfig({
         short_name: 'SkateBuddy',
         description:
           'Mobile-first parent-child inline skating AI coach powered by MediaPipe & Gemini Live',
-        theme_color: '#4f46e5',
-        background_color: '#f8fafc',
+        theme_color: '#F2F2F7',
+        background_color: '#F2F2F7',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',

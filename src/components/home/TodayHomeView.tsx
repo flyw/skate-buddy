@@ -1,18 +1,14 @@
 import { useState } from 'react';
 import {
-  Camera,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
-  Flame,
   MapPin,
   Play,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { useProgressStore } from '../../store/ProgressContext';
-import { useTimerStore } from '../../store/TimerContext';
 import { BottomSheet } from '../ui/BottomSheet';
 
 export function TodayHomeView() {
@@ -21,23 +17,21 @@ export function TodayHomeView() {
     locale,
     t,
     lessons,
+    lessonModules,
     safetyItems,
     currentLesson,
     openSession,
     selectLesson,
-    setActiveTab,
-    setLearnStageMode,
   } = useProgressStore();
-  const { isTimerRunning, remainingSeconds, timerPhase } = useTimerStore();
 
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const doneCount = state.completedLessons.length;
   const doneDrills = state.completedDrills[currentLesson.id] || [];
   const lessonDone = state.completedLessons.includes(currentLesson.id);
+  const totalModules = lessonModules.length;
+  const progressPct = totalModules > 0 ? Math.round((doneDrills.length / totalModules) * 100) : 0;
 
-  const mins = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
-  const secs = String(remainingSeconds % 60).padStart(2, '0');
   const safetyCount = state.safetyChecks.length;
   const safetyAllDone = safetyCount === safetyItems.length;
 
@@ -46,10 +40,40 @@ export function TodayHomeView() {
   const childName = state.childProfile?.name?.trim();
   const childAvatar = state.childProfile?.avatar || '🐧';
 
+  const firstUnfinishedIdx = Math.max(
+    0,
+    lessonModules.findIndex((m) => !doneDrills.includes(m.id))
+  );
+
+  const primaryCta = (() => {
+    if (lessonDone) {
+      return {
+        label: t.home.practiceAgain,
+        onClick: () => openSession('prep'),
+      };
+    }
+    if (totalModules > 0 && doneDrills.length >= totalModules) {
+      return {
+        label: t.home.reviewSession,
+        onClick: () => openSession('review'),
+      };
+    }
+    if (doneDrills.length > 0) {
+      return {
+        label: t.home.continueSession,
+        onClick: () => openSession(safetyAllDone ? 'learn' : 'prep', firstUnfinishedIdx),
+      };
+    }
+    return {
+      label: t.home.startSession,
+      onClick: () => openSession('prep'),
+    };
+  })();
+
   return (
-    <div className="space-y-5 animate-pop">
-      {/* Clean iOS Large Title Bar (removed redundant onboarding & profile %) */}
-      <div className="flex items-center justify-between pt-2 px-1">
+    <div className="space-y-4">
+      {/* Solid Native App Bar */}
+      <div className="sticky top-0 z-20 -mx-4 px-4 pt-[calc(0.85rem+env(safe-area-inset-top,0px))] pb-3 bg-[#F2F2F7] border-b border-black/[0.05] flex items-center justify-between">
         <div>
           <div className="text-xs font-semibold text-slate-600">
             {childName
@@ -58,7 +82,7 @@ export function TodayHomeView() {
                 : `${childAvatar} ${childName}，今天一起滑行吧！`
               : t.brandSub}
           </div>
-          <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-slate-900">
+          <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-slate-900">
             {t.home.title}
           </h1>
         </div>
@@ -73,7 +97,7 @@ export function TodayHomeView() {
         </button>
       </div>
 
-      {/* Hero Workout Card */}
+      {/* Hero Workout Card — Single Primary Entry Point */}
       <section className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-5 shadow-[0_12px_30px_rgba(15,23,42,0.18)]">
         <div className="absolute -top-12 -right-12 w-44 h-44 rounded-full bg-cyan-500/20 blur-2xl pointer-events-none" />
         <div className="absolute -bottom-12 -left-10 w-36 h-36 rounded-full bg-indigo-500/25 blur-2xl pointer-events-none" />
@@ -103,135 +127,56 @@ export function TodayHomeView() {
             </p>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-slate-300 pt-1">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10">
-              <MapPin className="w-3.5 h-3.5 text-cyan-300" />
-              <span>{currentLesson.venue}</span>
-            </span>
-            <span className="font-bold text-slate-200 tabular-nums">
-              {t.home.drillsDone} {doneDrills.length}/{currentLesson.drills.length}
-            </span>
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between text-xs text-slate-300">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10">
+                <MapPin className="w-3.5 h-3.5 text-cyan-300" />
+                <span>{currentLesson.venue}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-200">
+                <ShieldCheck
+                  className={`w-3.5 h-3.5 ${
+                    safetyAllDone ? 'text-emerald-400' : 'text-amber-300'
+                  }`}
+                />
+                <span>
+                  {safetyCount}/{safetyItems.length}
+                </span>
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
+                <span>{t.home.drillsDone}</span>
+                <span className="tabular-nums">
+                  {doneDrills.length}/{totalModules}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-white/12 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            </div>
           </div>
 
           <button
             type="button"
-            onClick={() => openSession('prep')}
+            onClick={primaryCta.onClick}
             className="w-full h-13 rounded-2xl bg-gradient-to-r from-cyan-400 to-indigo-400 text-slate-950 font-extrabold text-base shadow-lg shadow-cyan-500/25 flex items-center justify-center gap-2 active:scale-[0.97] active:opacity-90 transition"
           >
             <Play className="w-5 h-5 fill-current" />
-            <span>{t.home.startSession}</span>
+            <span>{primaryCta.label}</span>
           </button>
         </div>
       </section>
 
-      {/* 2x2 iOS Quick Widget Grid */}
-      <section className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={() => openSession('prep')}
-          className="app-card p-4 text-left active:scale-[0.97] transition space-y-2.5"
-        >
-          <div className="flex items-center justify-between">
-            <div
-              className={`w-9 h-9 rounded-xl flex items-center justify-center ${
-                safetyAllDone
-                  ? 'bg-emerald-100 text-emerald-600'
-                  : 'bg-amber-100 text-amber-600'
-              }`}
-            >
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <span className="text-xs font-extrabold text-slate-500 tabular-nums">
-              {safetyCount}/{safetyItems.length}
-            </span>
-          </div>
-          <div>
-            <div className="text-sm font-extrabold text-slate-900">{t.home.safetyTitle}</div>
-            <div className="text-xs text-slate-600 mt-0.5">
-              {safetyAllDone ? t.home.safetyReady : t.home.safetyTodo}
-            </div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setLearnStageMode('anim');
-            openSession('learn', 0);
-          }}
-          className={`app-card p-4 text-left active:scale-[0.97] transition space-y-2.5 ${
-            isTimerRunning && timerPhase === 'core' ? 'ring-2 ring-indigo-500' : ''
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="w-9 h-9 rounded-xl bg-cyan-100 text-cyan-700 flex items-center justify-center">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            {isTimerRunning && timerPhase === 'core' ? (
-              <span className="text-xs font-extrabold text-indigo-600 tabular-nums">
-                {mins}:{secs}
-              </span>
-            ) : (
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            )}
-          </div>
-          <div>
-            <div className="text-sm font-extrabold text-slate-900">{t.home.learnTitle}</div>
-            <div className="text-xs text-slate-600 mt-0.5">{t.home.learnSub}</div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setLearnStageMode('ai');
-            openSession('learn');
-          }}
-          className="app-card p-4 text-left active:scale-[0.97] transition space-y-2.5"
-        >
-          <div className="flex items-center justify-between">
-            <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
-              <Camera className="w-5 h-5" />
-            </div>
-            <ChevronRight className="w-4 h-4 text-slate-400" />
-          </div>
-          <div>
-            <div className="text-sm font-extrabold text-slate-900">{t.home.aiTitle}</div>
-            <div className="text-xs text-slate-600 mt-0.5">{t.home.aiSub}</div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('toolkit')}
-          className={`app-card p-4 text-left active:scale-[0.97] transition space-y-2.5 ${
-            isTimerRunning && timerPhase !== 'core' ? 'ring-2 ring-rose-500' : ''
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
-              <Flame className="w-5 h-5" />
-            </div>
-            {isTimerRunning && timerPhase !== 'core' ? (
-              <span className="text-xs font-extrabold text-rose-600 tabular-nums">
-                {mins}:{secs}
-              </span>
-            ) : (
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            )}
-          </div>
-          <div>
-            <div className="text-sm font-extrabold text-slate-900">{t.home.gearTitle}</div>
-            <div className="text-xs text-slate-600 mt-0.5">{t.home.gearSub}</div>
-          </div>
-        </button>
-      </section>
-
-      {/* Grouped Drills Preview — directly opens clicked moduleIdx */}
+      {/* Compact Lesson Modules List — directly opens clicked moduleIdx */}
       <section className="space-y-2">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
-            {t.home.lessonDrills} ({doneDrills.length}/{currentLesson.drills.length})
+            {t.home.lessonDrills} ({doneDrills.length}/{totalModules})
           </h3>
           <button
             type="button"
@@ -243,30 +188,33 @@ export function TodayHomeView() {
         </div>
 
         <div className="app-card divide-y divide-slate-100 overflow-hidden">
-          {currentLesson.drills.map((d, idx) => {
-            const checked = doneDrills.includes(d.id);
+          {lessonModules.map((m, idx) => {
+            const checked = doneDrills.includes(m.id);
             return (
               <button
-                key={d.id}
+                key={m.id}
                 type="button"
                 onClick={() => openSession('learn', idx)}
-                className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-slate-50 transition"
+                className="w-full min-h-[52px] flex items-center gap-3 px-4 py-3 text-left active:bg-slate-100 transition"
               >
                 <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
                     checked
                       ? 'bg-emerald-500 text-white'
-                      : 'border-2 border-slate-300 text-transparent'
+                      : 'bg-slate-100 text-slate-600'
                   }`}
                 >
-                  <Check className="w-3 h-3" strokeWidth={3} />
+                  {checked ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : idx + 1}
                 </span>
                 <span
                   className={`text-sm font-semibold flex-1 truncate ${
                     checked ? 'text-slate-400 line-through' : 'text-slate-800'
                   }`}
                 >
-                  {d.title}
+                  {m.title}
+                </span>
+                <span className="text-[11px] font-bold text-slate-400 tabular-nums shrink-0">
+                  {m.durationMin}m
                 </span>
                 <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>

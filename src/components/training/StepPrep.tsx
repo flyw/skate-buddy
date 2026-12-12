@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronRight, ExternalLink, Flame, MapPin, Play, WifiOff } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ExternalLink, Flame, MapPin, Play, ShieldCheck, WifiOff } from 'lucide-react';
 import { getOfflineWarmupCards } from '../../data/offlineGuides';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useProgressStore } from '../../store/ProgressContext';
@@ -24,9 +24,12 @@ export function StepPrep() {
   const { startTimerPhase } = useTimerStore();
 
   const [warmupSheetOpen, setWarmupSheetOpen] = useState(false);
+  const [safetyExpanded, setSafetyExpanded] = useState(false);
+  const [l1GearExpanded, setL1GearExpanded] = useState(false);
   const isOnline = useOnlineStatus();
   const offlineWarmup = getOfflineWarmupCards(locale);
   const allSafetyChecked = state.safetyChecks.length === safetyItems.length;
+  const allL1GearChecked = state.l1GearChecks.length === l1GearChecks.length;
 
   return (
     <div className="space-y-5 animate-pop">
@@ -46,7 +49,7 @@ export function StepPrep() {
         </div>
       </section>
 
-      {/* Daily Safety Checklist */}
+      {/* Daily Safety Checklist (collapses automatically once all checked) */}
       <section className="space-y-2">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
@@ -63,39 +66,67 @@ export function StepPrep() {
           )}
         </div>
 
-        <div className="app-card divide-y divide-slate-100 overflow-hidden">
-          {safetyItems.map((item) => {
-            const checked = state.safetyChecks.includes(item.id);
-            return (
+        {allSafetyChecked && !safetyExpanded ? (
+          <button
+            type="button"
+            onClick={() => setSafetyExpanded(true)}
+            className="w-full app-card p-3.5 bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <span className="text-xs font-extrabold text-emerald-900 truncate">
+                {t.prep.safetyDoneSummary}
+              </span>
+            </div>
+            <ChevronDown className="w-4 h-4 text-emerald-600 shrink-0" />
+          </button>
+        ) : (
+          <div className="app-card divide-y divide-slate-100 overflow-hidden">
+            {allSafetyChecked && (
               <button
-                key={item.id}
                 type="button"
-                onClick={() => toggleSafety(item.id)}
-                className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left active:bg-slate-50 transition"
+                onClick={() => setSafetyExpanded(false)}
+                className="w-full px-4 py-2 bg-emerald-50/60 text-emerald-800 text-[11px] font-bold flex items-center justify-between"
               >
-                <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition ${
-                    checked
-                      ? 'bg-emerald-500 text-white'
-                      : 'border-2 border-slate-300 text-transparent'
-                  }`}
+                <span>{t.prep.safetyDoneSummary}</span>
+                <ChevronDown className="w-3.5 h-3.5 rotate-180" />
+              </button>
+            )}
+            {safetyItems.map((item) => {
+              const checked = state.safetyChecks.includes(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => toggleSafety(item.id)}
+                  className="w-full flex items-center gap-3.5 px-4 py-3 text-left active:bg-slate-50 transition"
                 >
-                  <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div
-                    className={`text-sm font-bold ${
-                      checked ? 'text-slate-400 line-through' : 'text-slate-900'
+                  <span
+                    className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition ${
+                      checked
+                        ? 'bg-emerald-500 text-white'
+                        : 'border-2 border-slate-300 text-transparent'
                     }`}
                   >
-                    {item.label}
+                    <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className={`text-sm font-bold ${
+                        checked ? 'text-slate-400 line-through' : 'text-slate-900'
+                      }`}
+                    >
+                      {item.label}
+                    </div>
+                    <div className="text-xs text-slate-600 mt-0.5">{item.desc}</div>
                   </div>
-                  <div className="text-xs text-slate-600 mt-0.5">{item.desc}</div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Lesson 1 Exclusive: 3-point Hardcore Gear Check */}
@@ -106,39 +137,52 @@ export function StepPrep() {
               {t.prep.l1GearTitle} ({state.l1GearChecks.length}/{l1GearChecks.length})
             </h3>
           </div>
-          <div className="app-card divide-y divide-slate-100 overflow-hidden">
-            {l1GearChecks.map((item) => {
-              const checked = state.l1GearChecks.includes(item.id);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => toggleL1Gear(item.id)}
-                  className="w-full flex items-start gap-3.5 px-4 py-3.5 text-left active:bg-slate-50 transition"
-                >
-                  <span
-                    className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition ${
-                      checked
-                        ? 'bg-emerald-500 text-white'
-                        : 'border-2 border-amber-400 text-transparent'
-                    }`}
+          {allL1GearChecked && !l1GearExpanded ? (
+            <button
+              type="button"
+              onClick={() => setL1GearExpanded(true)}
+              className="w-full app-card p-3.5 bg-amber-50/60 border border-amber-200 flex items-center justify-between gap-2 text-left active:scale-[0.99] transition"
+            >
+              <span className="text-xs font-extrabold text-amber-900">
+                ✓ {t.prep.l1GearTitle} (3/3)
+              </span>
+              <ChevronDown className="w-4 h-4 text-amber-700 shrink-0" />
+            </button>
+          ) : (
+            <div className="app-card divide-y divide-slate-100 overflow-hidden">
+              {l1GearChecks.map((item) => {
+                const checked = state.l1GearChecks.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => toggleL1Gear(item.id)}
+                    className="w-full flex items-start gap-3.5 px-4 py-3 text-left active:bg-slate-50 transition"
                   >
-                    <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                  </span>
-                  <div>
-                    <div
-                      className={`text-sm font-bold ${
-                        checked ? 'text-slate-400 line-through' : 'text-slate-900'
+                    <span
+                      className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition ${
+                        checked
+                          ? 'bg-emerald-500 text-white'
+                          : 'border-2 border-amber-400 text-transparent'
                       }`}
                     >
-                      {item.title}
+                      <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                    </span>
+                    <div>
+                      <div
+                        className={`text-sm font-bold ${
+                          checked ? 'text-slate-400 line-through' : 'text-slate-900'
+                        }`}
+                      >
+                        {item.title}
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1 leading-relaxed">{item.desc}</p>
                     </div>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">{item.desc}</p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 

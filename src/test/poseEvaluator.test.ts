@@ -72,6 +72,46 @@ describe('poseEvaluator', () => {
     expect(evaluateCheckpoint('low_v_stance', makeLandmarks(), 'zh').matched).toBe(true);
   });
 
+  it('evaluates Batch 1 rules: wide_stance_squat, heel_brake_stance, and side_push_extend', () => {
+    const wideLm = makeLandmarks({
+      27: { x: 0.36, y: 0.88, z: 0, visibility: 0.95 },
+      28: { x: 0.62, y: 0.88, z: 0, visibility: 0.95 },
+    });
+    expect(evaluateCheckpoint('wide_stance_squat', wideLm, 'en').matched).toBe(true);
+
+    const brakeLm = makeLandmarks({
+      27: { x: 0.44, y: 0.88, z: 0, visibility: 0.95 },
+      28: { x: 0.56, y: 0.88, z: 0, visibility: 0.95 },
+    });
+    expect(evaluateCheckpoint('heel_brake_stance', brakeLm, 'zh').matched).toBe(true);
+
+    const pushLm = makeLandmarks({
+      27: { x: 0.35, y: 0.88, z: 0, visibility: 0.95 },
+      28: { x: 0.52, y: 0.88, z: 0, visibility: 0.95 },
+    });
+    expect(evaluateCheckpoint('side_push_extend', pushLm, 'en').matched).toBe(true);
+  });
+
+  it('evaluates Batch 2 rules: scissor_stance, single_foot_straight, and t_stop_stance', () => {
+    const scissorLm = makeLandmarks({
+      27: { x: 0.44, y: 0.88, z: 0, visibility: 0.95 },
+      28: { x: 0.56, y: 0.88, z: 0, visibility: 0.95 },
+    });
+    expect(evaluateCheckpoint('scissor_stance', scissorLm, 'zh').matched).toBe(true);
+
+    const oneFootLm = makeLandmarks({
+      27: { x: 0.48, y: 0.88, z: 0, visibility: 0.95 },
+      28: { x: 0.52, y: 0.83, z: 0, visibility: 0.95 },
+    });
+    expect(evaluateCheckpoint('single_foot_straight', oneFootLm, 'en').matched).toBe(true);
+
+    const tStopLm = makeLandmarks({
+      27: { x: 0.44, y: 0.88, z: 0, visibility: 0.95 },
+      28: { x: 0.54, y: 0.88, z: 0, visibility: 0.95 },
+    });
+    expect(evaluateCheckpoint('t_stop_stance', tStopLm, 'zh').matched).toBe(true);
+  });
+
   it('HoldToPassTracker accumulates hold time and decays gently on brief wobble', () => {
     const tracker = new HoldToPassTracker(1000);
     expect(tracker.update(true, 1000)).toEqual({ progress: 0, passed: false });

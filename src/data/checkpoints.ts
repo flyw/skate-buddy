@@ -1,4 +1,6 @@
 import type { Lesson, Locale, StepCheckpoint } from '../types/skating';
+import { BATCH1_CHECKPOINTS_EN, BATCH1_CHECKPOINTS_ZH } from './batch1Checkpoints';
+import { BATCH2_CHECKPOINTS_EN, BATCH2_CHECKPOINTS_ZH } from './batch2Checkpoints';
 
 export interface DrillMeta {
   durationMin: number;
@@ -105,7 +107,31 @@ const L1_CHECKPOINTS_ZH: Record<string, StepCheckpoint[]> = {
       ruleId: 'forward_fall_tuck',
       holdSeconds: 1.2,
       voiceFix: '身体向前下方蹲跪，不要往后仰或直臂撑地哦。',
-      voicePass: '完美的安全摔倒！以后再也不怕摔跤啦！',
+      voicePass: '前摔缓冲很标准！第 3 步，微弯臂用护腕轻拍滑出卸力！',
+    },
+    {
+      id: 'l1-m3-s3',
+      stepIdx: 2,
+      title: '微弯臂护腕轻拍滑出卸力',
+      cameraAngle: 'side',
+      voiceIntro: '第 3 步，双手向前伸出保持微弯，用护腕硬板轻拍地面向前滑出卸力！',
+      passRule: '前倾屈膝微弯臂缓冲保持 1.2 秒',
+      ruleId: 'forward_fall_tuck',
+      holdSeconds: 1.2,
+      voiceFix: '手臂不要打直撑地，稍微弯曲往前滑出去。',
+      voicePass: '卸力动作太标准了！最后第 4 步，立刻用骑士起立法站起来！',
+    },
+    {
+      id: 'l1-m3-s4',
+      stepIdx: 3,
+      title: '衔接骑士起立闭环',
+      cameraAngle: 'front',
+      voiceIntro: '第 4 步，摔完不要坐着，立刻用骑士起立法自己站起来！',
+      passRule: '站起并稳住低重心 V 字站姿 1.5 秒',
+      ruleId: 'low_v_stance',
+      holdSeconds: 1.5,
+      voiceFix: '站起来后记得屈膝挡住脚尖哦。',
+      voicePass: '完美的安全摔倒闭环！以后再也不怕摔跤啦！',
     },
   ],
   m4: [
@@ -262,7 +288,31 @@ const L1_CHECKPOINTS_EN: Record<string, StepCheckpoint[]> = {
       ruleId: 'forward_fall_tuck',
       holdSeconds: 1.2,
       voiceFix: 'Lean forward onto knee pads—never reach straight back.',
-      voicePass: 'Safe Fall passed! No more fear of falling!',
+      voicePass: 'Nice forward tuck! Step 3: slide forward on wrist guards with bent arms!',
+    },
+    {
+      id: 'l1-m3-s3',
+      stepIdx: 2,
+      title: 'Bent-Arm Wrist-Guard Slide',
+      cameraAngle: 'side',
+      voiceIntro: 'Step 3: Keep elbows slightly bent and slide forward gently on your wrist-guard splints!',
+      passRule: 'Bent-arm forward slide hold for 1.2s',
+      ruleId: 'forward_fall_tuck',
+      holdSeconds: 1.2,
+      voiceFix: 'Never lock elbows straight—keep arms slightly bent as you slide.',
+      voicePass: 'Great slide! Final step: pop right back up with Knight Stand-Up!',
+    },
+    {
+      id: 'l1-m3-s4',
+      stepIdx: 3,
+      title: 'Recover with Knight Stand-Up',
+      cameraAngle: 'front',
+      voiceIntro: 'Step 4: Stand right back up using Knight Stand-Up into a low V-stance!',
+      passRule: 'Stand into low V-stance for 1.5s',
+      ruleId: 'low_v_stance',
+      holdSeconds: 1.5,
+      voiceFix: 'Keep knees bent over toes after standing up.',
+      voicePass: 'Safe Fall loop passed! No more fear of falling!',
     },
   ],
   m4: [
@@ -345,6 +395,16 @@ export function getModuleCheckpoints(
   }
 
   const drill = lesson.drills[moduleIdx] || lesson.drills[0];
+  if (drill) {
+    const batch1Map = locale === 'en' ? BATCH1_CHECKPOINTS_EN : BATCH1_CHECKPOINTS_ZH;
+    if (batch1Map[drill.id]) {
+      return batch1Map[drill.id];
+    }
+    const batch2Map = locale === 'en' ? BATCH2_CHECKPOINTS_EN : BATCH2_CHECKPOINTS_ZH;
+    if (batch2Map[drill.id]) {
+      return batch2Map[drill.id];
+    }
+  }
   const shortName = (drill?.title || lesson.title).replace(/（.*）$|\s*\(.*\)$/, '');
   const cue = lesson.cues[moduleIdx % lesson.cues.length] || lesson.cues[0] || '';
   const isEn = locale === 'en';

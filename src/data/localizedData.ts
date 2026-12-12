@@ -147,9 +147,9 @@ const LESSONS_EN: Lesson[] = [
     animCaption: 'Watch: Keep V-shape feet, shift weight fully onto the support skate before stepping the other forward.',
     videos: LESSONS[1].videos,
     drills: [
-      { id: '2-1', title: 'Hard-Ground V-Stance Squats (2 × 10 reps)', detail: 'Hold V-stance on flat pavement and do gentle knee bends without rolling.' },
-      { id: '2-2', title: 'In-Place Weight Shift (30s)', detail: 'Keep both skates down and rock weight smoothly from left foot to right foot.' },
-      { id: '2-3', title: 'Penguin Walk (5 × 10m)', detail: 'Keep V-feet, shift weight left, take a tiny step with right skate, then alternate.' },
+      { id: '2-1', title: 'Hard-Ground V-Lock vs Micro-Roll (2 × 10 reps)', detail: 'Compare locking wheels in a 45° V-stance against a tiny parallel roll to eliminate fear of rolling.' },
+      { id: '2-2', title: 'Hard-Ground Penguin Walk (5 × 10m)', detail: 'Keep V-feet, shift weight left, take a tiny step with right skate, then alternate.' },
+      { id: '2-3', title: 'Hard-Ground 3-Step Stop & Lock (5 sets)', detail: 'Take 3 small penguin steps, then drop into a knee-grab squat and V-lock the wheels.' },
     ],
     cues: [
       'Keep steps tiny and plant each skate solidly before switching.',

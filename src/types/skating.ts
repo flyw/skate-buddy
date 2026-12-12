@@ -36,7 +36,13 @@ export type CheckpointRuleId =
   | 'forward_fall_tuck'
   | 'weight_shift_lift'
   | 'hands_on_knees_squat'
-  | 'general_low_stance';
+  | 'general_low_stance'
+  | 'wide_stance_squat'
+  | 'heel_brake_stance'
+  | 'side_push_extend'
+  | 'scissor_stance'
+  | 'single_foot_straight'
+  | 't_stop_stance';
 
 export interface StepCheckpoint {
   id: string;

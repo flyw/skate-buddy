@@ -27,7 +27,7 @@ export function OnboardingFlow() {
 
   return (
     <div className="fixed inset-0 z-50 flex justify-center bg-[#F2F2F7]">
-      <div className="w-full max-w-[440px] min-h-screen bg-gradient-to-b from-indigo-50 via-white to-cyan-50 flex flex-col justify-between p-5 pt-safe pb-safe overflow-y-auto shadow-2xl">
+      <div className="w-full md:max-w-[480px] min-h-screen bg-gradient-to-b from-indigo-50 via-white to-cyan-50 flex flex-col justify-between p-5 pt-safe pb-safe overflow-y-auto md:shadow-2xl">
         {/* Top Progress Bar + Language Switcher */}
         <div className="flex items-center justify-between pt-2">
           <div className="flex items-center gap-1.5">

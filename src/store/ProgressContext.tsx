@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { getCoachingData } from '../data/coachingEn';
+import { getLessonModules, type UnifiedLessonModule } from '../data/lessonModules';
 import {
   getL1GearChecks,
   getL1Modules,
@@ -109,6 +110,8 @@ export interface ProgressContextValue {
   coaching: ReturnType<typeof getCoachingData>;
 
   currentLesson: Lesson;
+  lessonModules: UnifiedLessonModule[];
+  activeModule: UnifiedLessonModule | undefined;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
   trainingStep: TrainingStep;
@@ -201,7 +204,14 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     [lessons, state.currentLessonId]
   );
 
-  const activeModuleIdx = currentLesson.id === 1 ? state.l1ActiveModuleIdx : moduleIdx;
+  const lessonModules = useMemo(
+    () => getLessonModules(currentLesson, l1Modules, locale),
+    [currentLesson, l1Modules, locale]
+  );
+
+  const rawModuleIdx = currentLesson.id === 1 ? state.l1ActiveModuleIdx : moduleIdx;
+  const activeModuleIdx = Math.max(0, Math.min(rawModuleIdx, Math.max(0, lessonModules.length - 1)));
+  const activeModule = lessonModules[activeModuleIdx];
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -632,6 +642,8 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       timerPhases,
       coaching,
       currentLesson,
+      lessonModules,
+      activeModule,
       activeTab,
       setActiveTab,
       trainingStep,
@@ -687,6 +699,8 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       timerPhases,
       coaching,
       currentLesson,
+      lessonModules,
+      activeModule,
       activeTab,
       setActiveTab,
       trainingStep,

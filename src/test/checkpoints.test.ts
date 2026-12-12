@@ -22,6 +22,24 @@ describe('micro-step checkpoints & drill meta', () => {
           expect(meta.coachTip.length).toBeGreaterThan(0);
         });
       });
+
+      // Lesson 1 module 3 (Safe Fall) has all 4 steps
+      expect(getModuleCheckpoints(lessons[0], 2, locale)).toHaveLength(4);
+
+      // Lessons 2-12 all have dedicated modules with unique step titles
+      for (let lid = 2; lid <= 12; lid += 1) {
+        const lesson = lessons.find((l) => l.id === lid)!;
+        lesson.drills.forEach((_, idx) => {
+          const cps = getModuleCheckpoints(lesson, idx, locale);
+          expect(cps).toHaveLength(3);
+          const uniqueTitles = new Set(cps.map((c) => c.title));
+          expect(uniqueTitles.size).toBe(3);
+          cps.forEach((c) => {
+            expect(c.title).not.toContain('Ready Stance ·');
+            expect(c.title).not.toContain('起手低重心 ·');
+          });
+        });
+      }
     });
   });
 });

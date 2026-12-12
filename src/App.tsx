@@ -3,10 +3,8 @@ import { TodayHomeView } from './components/home/TodayHomeView';
 import { BottomNav } from './components/layout/BottomNav';
 import { FloatingTimerBar } from './components/training/FloatingTimerBar';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
-import { FloatingCoachOrb } from './components/ui/FloatingCoachOrb';
 import { Toast } from './components/ui/Toast';
 import { useProgressStore } from './store/ProgressContext';
-import { useTimerStore } from './store/TimerContext';
 import { SkatingProvider } from './store/useSkatingStore';
 
 const CurriculumView = React.lazy(() =>
@@ -29,12 +27,11 @@ const GuidedSessionView = React.lazy(() =>
 
 function AppShell() {
   const { state, activeTab, isSessionOpen } = useProgressStore();
-  const { isTimerVisible } = useTimerStore();
 
   return (
-    <div className="min-h-screen bg-[#E5E5EA] flex justify-center">
-      {/* Centered App Viewport Shell (edge-to-edge on mobile, 440px App frame on desktop) */}
-      <div className="w-full max-w-[440px] min-h-screen bg-[#F2F2F7] relative shadow-[0_0_50px_rgba(15,23,42,0.08)] flex flex-col">
+    <div className="fixed inset-0 w-full h-full bg-[#F2F2F7] md:bg-[#E5E5EA] flex justify-center overflow-hidden">
+      {/* Centered App Viewport Shell (edge-to-edge on mobile, 480px App frame on desktop) */}
+      <div className="w-full md:max-w-[480px] h-full bg-[#F2F2F7] relative md:shadow-[0_0_50px_rgba(15,23,42,0.12)] flex flex-col overflow-hidden">
         <ErrorBoundary>
           <Suspense fallback={<div className="p-6 text-center text-xs text-slate-500">Loading...</div>}>
             {!state.onboardingDone && <OnboardingFlow />}
@@ -43,19 +40,18 @@ function AppShell() {
               <GuidedSessionView />
             ) : (
               <>
-                <main className={`flex-1 px-4 pt-safe ${isTimerVisible ? 'pb-40' : 'pb-24'}`}>
+                <main className="flex-1 min-h-0 overflow-y-auto app-scroll-area px-4 pb-6">
                   {activeTab === 'train' && <TodayHomeView />}
                   {activeTab === 'curriculum' && <CurriculumView />}
                   {activeTab === 'toolkit' && <PrepToolkitView />}
                   {activeTab === 'profile' && <ProfileView />}
                 </main>
+                <FloatingTimerBar />
                 <BottomNav />
               </>
             )}
           </Suspense>
 
-          {!isSessionOpen && <FloatingTimerBar />}
-          <FloatingCoachOrb />
           <Toast />
         </ErrorBoundary>
       </div>

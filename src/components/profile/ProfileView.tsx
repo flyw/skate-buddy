@@ -68,10 +68,10 @@ export function ProfileView() {
   };
 
   return (
-    <div className="space-y-5 animate-pop">
-      <div className="pt-2 px-1">
+    <div className="space-y-4">
+      <div className="sticky top-0 z-20 -mx-4 px-4 pt-[calc(0.85rem+env(safe-area-inset-top,0px))] pb-3 bg-[#F2F2F7] border-b border-black/[0.05]">
         <div className="text-xs font-semibold text-slate-600">{t.profile.sub}</div>
-        <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-slate-900">
+        <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-slate-900">
           {t.profile.title}
         </h1>
       </div>

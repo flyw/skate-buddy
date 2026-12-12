@@ -12,6 +12,8 @@ interface TechniqueCanvasProps {
   title: string;
   durationBadge?: string;
   caption: string;
+  compact?: boolean;
+  stageCompact?: boolean;
 }
 
 const LOOP_CYCLE_SECONDS = 8;
@@ -23,6 +25,8 @@ export function TechniqueCanvas({
   title,
   durationBadge,
   caption,
+  compact = false,
+  stageCompact = false,
 }: TechniqueCanvasProps) {
   const { locale, t } = useProgressStore();
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -107,6 +111,7 @@ export function TechniqueCanvas({
     };
 
     resize();
+    if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(resize);
     ro.observe(wrapper);
 
@@ -154,8 +159,21 @@ export function TechniqueCanvas({
     };
   }, [playing, drawSingleFrame]);
 
+  if (compact) {
+    return (
+      <div ref={wrapperRef} className="relative w-full h-full bg-slate-50 overflow-hidden">
+        <canvas ref={canvasRef} className="block w-full h-full" />
+        <div className="absolute bottom-1 left-1 right-1 pointer-events-none">
+          <span className="inline-block max-w-full px-1.5 py-0.5 rounded-full bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-semibold truncate">
+            {phaseText}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-2.5">
+    <div className={stageCompact ? 'space-y-2' : 'space-y-2.5'}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0" />
@@ -173,7 +191,7 @@ export function TechniqueCanvas({
               triggerHaptic(8);
               setSpeed((s) => (s === 1.0 ? 0.5 : 1.0));
             }}
-            className="h-8 px-2.5 rounded-full bg-white/15 text-white text-[11px] font-bold active:scale-95 transition"
+            className="h-7 px-2.5 rounded-full bg-white/15 text-white text-[11px] font-bold active:scale-95 transition"
           >
             {speed === 0.5 ? t.learn.speedSlow : t.learn.speedNormal}
           </button>
@@ -183,7 +201,7 @@ export function TechniqueCanvas({
               triggerHaptic(10);
               setPlaying((p) => !p);
             }}
-            className="w-8 h-8 rounded-full bg-cyan-400 text-slate-950 flex items-center justify-center active:scale-90 transition"
+            className="w-7 h-7 rounded-full bg-cyan-400 text-slate-950 flex items-center justify-center active:scale-90 transition"
             aria-label={
               playing
                 ? locale === 'en'
@@ -205,7 +223,9 @@ export function TechniqueCanvas({
 
       <div
         ref={wrapperRef}
-        className="relative w-full aspect-[16/10] bg-slate-50 rounded-2xl overflow-hidden"
+        className={`relative w-full ${
+          stageCompact ? 'aspect-[16/9]' : 'aspect-[16/10]'
+        } bg-slate-50 rounded-2xl overflow-hidden`}
       >
         <canvas ref={canvasRef} className="block w-full h-full" />
         <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2 pointer-events-none">
@@ -241,7 +261,7 @@ export function TechniqueCanvas({
         />
       </div>
 
-      {caption && <p className="text-xs text-slate-300 leading-relaxed">{caption}</p>}
+      {!stageCompact && caption && <p className="text-xs text-slate-300 leading-relaxed">{caption}</p>}
     </div>
   );
 }
