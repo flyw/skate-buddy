@@ -17,6 +17,7 @@ import {
 import {
   DrawingUtils,
   PoseLandmarker,
+  type NormalizedLandmark,
 } from '@mediapipe/tasks-vision';
 import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
 import { useProgressStore } from '../../store/ProgressContext';
@@ -34,6 +35,7 @@ import {
   getOrCreatePoseLandmarker,
   isPoseModelCachedInMemory,
 } from '../../utils/poseModelCache';
+import { ChildPoseTracker, extractPoseBox } from '../../utils/poseTargetTracker';
 import { requestWakeLock, releaseWakeLock } from '../../utils/wakeLock';
 import { AiStudioBindPanel } from '../settings/AiStudioBindPanel';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -77,6 +79,10 @@ export function PoseAnalyzer({
 
   const smootherRef = useRef<PoseAngleSmoother>(new PoseAngleSmoother(0.35));
   const holdTrackerRef = useRef<HoldToPassTracker>(new HoldToPassTracker(1500));
+  const targetTrackerRef = useRef<ChildPoseTracker>(new ChildPoseTracker());
+  const latestPosesRef = useRef<NormalizedLandmark[][]>([]);
+  const childZoneRef = useRef<'left' | 'center' | 'right'>('center');
+  const detectedPoseCountRef = useRef<number>(0);
   const lastUiSyncTsRef = useRef<number>(0);
   const lastVoiceTsRef = useRef<number>(0);
   const lastFrameSentTsRef = useRef<number>(0);
@@ -104,6 +110,7 @@ export function PoseAnalyzer({
   const [checkpointHint, setCheckpointHint] = useState<string>('');
   const [showParentRescue, setShowParentRescue] = useState<boolean>(false);
   const [refLayout, setRefLayout] = useState<'pip' | 'split' | 'hidden'>('pip');
+  const [detectedPoseCount, setDetectedPoseCount] = useState<number>(0);
 
   const [analysis, setAnalysis] = useState<{
     metrics: MetricResult[];
@@ -210,18 +217,29 @@ export function PoseAnalyzer({
     return geminiLive.sendVideoFrame(base64);
   }, []);
 
+  const buildDualRoleGeminiPrompt = useCallback((cpTitle: string) => {
+    const zone = childZoneRef.current;
+    const multiPerson = detectedPoseCountRef.current > 1;
+    if (localeRef.current === 'en') {
+      const zoneText = zone === 'left' ? 'on the left' : zone === 'right' ? 'on the right' : 'in the center';
+      return multiPerson
+        ? `Lesson: ${currentLessonRef.current.title}. Checkpoint: ${cpTitle}. The 5-year-old child (learner) is ${zoneText} of the frame and the MediaPipe metrics (${latestSummaryRef.current}) are measured ONLY on the child; the adult nearby is Dad spotting. Give 1 encouraging tip for the child's posture and 1 tip for Dad's spotting position/hands.`
+        : `Lesson: ${currentLessonRef.current.title}. Checkpoint: ${cpTitle}. MediaPipe (child): ${latestSummaryRef.current}. Look at the live frame and give 1–2 encouraging sentences guiding both child and parent.`;
+    }
+    const zoneZh = zone === 'left' ? '画面左侧' : zone === 'right' ? '画面右侧' : '画面中间';
+    return multiPerson
+      ? `当前课程：${currentLessonRef.current.title}，当前步骤：${cpTitle}。画面中位于${zoneZh}的 5 岁小朋友是学习者（以下 MediaPipe 角度仅针对小朋友测量：${latestSummaryRef.current}），旁边的成年人是协助保护的爸爸。请同时用 1 句指导小朋友调整动作 + 1 句提醒爸爸如何安全辅助站位或手势。`
+      : `当前课程：${currentLessonRef.current.title}，当前步骤：${cpTitle}。MediaPipe 实时检测：${latestSummaryRef.current}。请结合刚才的实时画面，用 1 到 2 句话同时指导宝贝和家长现在该怎么调整，语气鼓励为主。`;
+  }, []);
+
   const requestVisualFeedbackNow = useCallback(() => {
     const vid = videoRef.current;
     if (!vid || !geminiLive.isConnected()) return;
     triggerHaptic(10);
     captureAndSendFrame(vid);
-    const metricsDesc = latestSummaryRef.current || 'Practicing basic stance & glide';
-    const prompt =
-      localeRef.current === 'en'
-        ? `Lesson: ${currentLessonRef.current.title}. MediaPipe metrics: ${metricsDesc}. Look at the live camera frame and give 1–2 encouraging sentences guiding both child and parent right now.`
-        : `当前课程：${currentLessonRef.current.title}。本地 MediaPipe 检测提示：${metricsDesc}。请结合刚才的实时画面，用 1 到 2 句话同时指导宝贝和家长现在该怎么调整，语气鼓励为主。`;
-    geminiLive.askVisualFeedback(prompt);
-  }, [captureAndSendFrame]);
+    const cpTitle = activeCheckpointRef.current?.title || (localeRef.current === 'en' ? 'stance' : '基础站姿');
+    geminiLive.askVisualFeedback(buildDualRoleGeminiPrompt(cpTitle));
+  }, [captureAndSendFrame, buildDualRoleGeminiPrompt]);
 
   const triggerManualCheckpointPass = useCallback(() => {
     const cp = activeCheckpointRef.current;
@@ -239,6 +257,10 @@ export function PoseAnalyzer({
     async (mode: 'environment' | 'user') => {
       stopCamera();
       smootherRef.current.reset();
+      targetTrackerRef.current.reset();
+      latestPosesRef.current = [];
+      detectedPoseCountRef.current = 0;
+      setDetectedPoseCount(0);
       setStatus('loading');
       setErrorMsg('');
 
@@ -320,7 +342,66 @@ export function PoseAnalyzer({
                 const now = Date.now();
 
                 if (result.landmarks && result.landmarks.length > 0) {
-                  const lm = result.landmarks[0];
+                  latestPosesRef.current = result.landmarks;
+                  detectedPoseCountRef.current = result.landmarks.length;
+
+                  const trackedTarget = targetTrackerRef.current.select(result.landmarks);
+                  childZoneRef.current = trackedTarget.childHorizontalZone;
+                  if (trackedTarget.switched) {
+                    smootherRef.current.reset();
+                    const reqMs = Math.round((activeCheckpointRef.current?.holdSeconds ?? 1.5) * 1000);
+                    holdTrackerRef.current = new HoldToPassTracker(reqMs);
+                  }
+
+                  const drawPoseTag = (
+                    landmarks: NormalizedLandmark[],
+                    tag: string,
+                    bgColor: string,
+                    textColor: string
+                  ) => {
+                    const box = extractPoseBox(landmarks);
+                    const tx = Math.max(44, Math.min(w - 44, box.centerX * w));
+                    const ty = Math.max(20, box.headY * h - 22);
+                    ctx.save();
+                    if (facingMode === 'user') {
+                      ctx.translate(tx, ty);
+                      ctx.scale(-1, 1);
+                      ctx.translate(-tx, -ty);
+                    }
+                    ctx.font = 'bold 11px Inter, sans-serif';
+                    const tw = ctx.measureText(tag).width + 14;
+                    ctx.fillStyle = bgColor;
+                    ctx.beginPath();
+                    ctx.roundRect(tx - tw / 2, ty - 11, tw, 22, 11);
+                    ctx.fill();
+                    ctx.fillStyle = textColor;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(tag, tx, ty);
+                    ctx.restore();
+                  };
+
+                  // Draw helper/adult spotter skeletons in muted translucent slate
+                  for (const hIdx of trackedTarget.helperIndices) {
+                    const hLm = result.landmarks[hIdx];
+                    if (!hLm) continue;
+                    drawingUtilsRef.current.drawConnectors(hLm, PoseLandmarker.POSE_CONNECTIONS, {
+                      color: 'rgba(203, 213, 225, 0.55)',
+                      lineWidth: 2,
+                    });
+                    drawingUtilsRef.current.drawLandmarks(hLm, {
+                      color: 'rgba(148, 163, 184, 0.65)',
+                      radius: 2.5,
+                    });
+                    drawPoseTag(
+                      hLm,
+                      localeRef.current === 'en' ? 'Parent' : '爸爸辅助',
+                      'rgba(15, 23, 42, 0.72)',
+                      '#cbd5e1'
+                    );
+                  }
+
+                  const lm = result.landmarks[trackedTarget.childIndex] || result.landmarks[0];
                   drawingUtilsRef.current.drawConnectors(lm, PoseLandmarker.POSE_CONNECTIONS, {
                     color: '#22d3ee',
                     lineWidth: 3,
@@ -329,6 +410,12 @@ export function PoseAnalyzer({
                     color: '#f97316',
                     radius: 3.5,
                   });
+                  drawPoseTag(
+                    lm,
+                    localeRef.current === 'en' ? 'Child ★' : '宝贝(已锁定)',
+                    '#0891b2',
+                    '#ffffff'
+                  );
 
                   const evaluated = evaluateSkatingPose(
                     lm,
@@ -387,6 +474,7 @@ export function PoseAnalyzer({
                   if (now - lastUiSyncTsRef.current >= 180) {
                     lastUiSyncTsRef.current = now;
                     setFullBodyReady(evaluated.fullBodyVisible);
+                    setDetectedPoseCount(result.landmarks.length);
                     setAnalysis({
                       metrics: evaluated.metrics,
                       summary: evaluated.summary,
@@ -407,11 +495,9 @@ export function PoseAnalyzer({
                     ) {
                       lastVisualAskTsRef.current = now;
                       lastVoiceTsRef.current = now;
-                      const prompt =
-                        localeRef.current === 'en'
-                          ? `Lesson: ${currentLessonRef.current.title}. Checkpoint: ${cp?.title || 'stance'}. MediaPipe: ${latestSummaryRef.current}. Give a short, warm tip for skater and parent.`
-                          : `当前课程：${currentLessonRef.current.title}，当前步骤：${cp?.title || '基础站姿'}。MediaPipe 实时检测：${latestSummaryRef.current}。请结合画面用 1 句话点评宝贝和家长站位。`;
-                      geminiLive.askVisualFeedback(prompt);
+                      const cpTitle =
+                        cp?.title || (localeRef.current === 'en' ? 'stance' : '基础站姿');
+                      geminiLive.askVisualFeedback(buildDualRoleGeminiPrompt(cpTitle));
                     } else if (
                       !geminiLive.isConnected() &&
                       (evaluated.voiceTip || cp?.voiceFix) &&
@@ -653,26 +739,72 @@ export function PoseAnalyzer({
         />
         <canvas
           ref={canvasRef}
-          className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${
-            facingMode === 'user' ? '-scale-x-100' : ''
-          }`}
+          onClick={(e) => {
+            if (status !== 'ready' || latestPosesRef.current.length <= 1) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+            let nx = (e.clientX - rect.left) / rect.width;
+            const ny = (e.clientY - rect.top) / rect.height;
+            if (facingMode === 'user') nx = 1 - nx;
+            const res = targetTrackerRef.current.lockAtNormalizedPoint(
+              nx,
+              ny,
+              latestPosesRef.current
+            );
+            childZoneRef.current = res.childHorizontalZone;
+            smootherRef.current.reset();
+            const reqMs = Math.round((activeCheckpointRef.current?.holdSeconds ?? 1.5) * 1000);
+            holdTrackerRef.current = new HoldToPassTracker(reqMs);
+            triggerHaptic(18);
+            setCheckpointHint(
+              locale === 'en' ? 'Locked onto selected skater!' : '已点选锁定宝贝骨架！'
+            );
+          }}
+          className={`absolute inset-0 w-full h-full object-cover ${
+            status === 'ready' && detectedPoseCount > 1 ? 'cursor-pointer' : 'pointer-events-none'
+          } ${facingMode === 'user' ? '-scale-x-100' : ''}`}
         />
 
         {status === 'ready' && (
-          <div
-            className={`absolute top-2.5 right-2.5 z-20 px-2.5 py-1 rounded-full text-[11px] font-bold backdrop-blur-xs transition-opacity duration-500 ${
-              fullBodyReady
-                ? 'bg-emerald-500/80 text-white opacity-80'
-                : 'bg-amber-500/90 text-slate-950 opacity-100'
-            }`}
-          >
-            {fullBodyReady
-              ? locale === 'en'
-                ? 'Full Body ✓'
-                : '全身入画 ✓'
-              : locale === 'en'
-                ? 'Step back slightly'
-                : '退半步拍全身'}
+          <div className="absolute top-2.5 right-2.5 z-20 flex flex-col items-end gap-1.5">
+            <div
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold backdrop-blur-xs transition-opacity duration-500 ${
+                fullBodyReady
+                  ? 'bg-emerald-500/80 text-white opacity-80'
+                  : 'bg-amber-500/90 text-slate-950 opacity-100'
+              }`}
+            >
+              {fullBodyReady
+                ? locale === 'en'
+                  ? 'Full Body ✓'
+                  : '全身入画 ✓'
+                : locale === 'en'
+                  ? 'Step back slightly'
+                  : '退半步拍全身'}
+            </div>
+
+            {detectedPoseCount > 1 && (
+              <button
+                type="button"
+                data-testid="switch-pose-target-btn"
+                onClick={() => {
+                  const res = targetTrackerRef.current.cycleTarget(latestPosesRef.current);
+                  childZoneRef.current = res.childHorizontalZone;
+                  smootherRef.current.reset();
+                  const reqMs = Math.round((activeCheckpointRef.current?.holdSeconds ?? 1.5) * 1000);
+                  holdTrackerRef.current = new HoldToPassTracker(reqMs);
+                  triggerHaptic(18);
+                  setCheckpointHint(
+                    locale === 'en'
+                      ? 'Switched locked skater target!'
+                      : '已切换锁定目标（也可直接点屏幕选娃）'
+                  );
+                }}
+                className="px-2.5 py-1 rounded-full bg-slate-900/80 text-cyan-300 text-[11px] font-extrabold backdrop-blur-xs border border-cyan-400/50 active:scale-95 transition"
+              >
+                {locale === 'en' ? 'Switch Target' : '切换锁定'}
+              </button>
+            )}
           </div>
         )}
 

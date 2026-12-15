@@ -72,7 +72,9 @@ export async function getOrCreatePoseLandmarker(): Promise<PoseLandmarker> {
             delegate: 'GPU',
           },
           runningMode: 'VIDEO',
-          numPoses: 1,
+          numPoses: 3,
+          minPoseDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5,
         });
       } catch {
         landmarker = await PoseLandmarker.createFromOptions(vision, {
@@ -81,7 +83,9 @@ export async function getOrCreatePoseLandmarker(): Promise<PoseLandmarker> {
             delegate: 'CPU',
           },
           runningMode: 'VIDEO',
-          numPoses: 1,
+          numPoses: 3,
+          minPoseDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5,
         });
       }
 
