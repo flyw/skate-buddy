@@ -34,6 +34,7 @@ export const DEFAULT_STATE: SkatingState = {
   hasHeelBrake: true,
   completedRecalls: {},
   completedGames: {},
+  coachMemory: { weaknesses: {}, history: [] },
 };
 
 export function loadInitialState(todayKey = getTodayKey()): SkatingState {
@@ -58,6 +59,15 @@ export function loadInitialState(todayKey = getTodayKey()): SkatingState {
       hasHeelBrake: parsed.hasHeelBrake ?? true,
       completedRecalls: parsed.completedRecalls || {},
       completedGames: parsed.completedGames || {},
+      coachMemory: parsed.coachMemory
+        ? {
+            weaknesses: parsed.coachMemory.weaknesses || {},
+            history: Array.isArray(parsed.coachMemory.history) ? parsed.coachMemory.history : [],
+            nextSessionFocus: parsed.coachMemory.nextSessionFocus,
+            lastConsolidatedDate: parsed.coachMemory.lastConsolidatedDate,
+            lastConsolidatedLessonId: parsed.coachMemory.lastConsolidatedLessonId,
+          }
+        : { weaknesses: {}, history: [] },
     };
 
     // Reset daily safety checklist when crossing into a new day
@@ -127,6 +137,15 @@ export function parseImportedProgress(raw: string): SkatingState | null {
       hasHeelBrake: candidate.hasHeelBrake ?? true,
       completedRecalls: candidate.completedRecalls || {},
       completedGames: candidate.completedGames || {},
+      coachMemory: candidate.coachMemory
+        ? {
+            weaknesses: candidate.coachMemory.weaknesses || {},
+            history: Array.isArray(candidate.coachMemory.history) ? candidate.coachMemory.history : [],
+            nextSessionFocus: candidate.coachMemory.nextSessionFocus,
+            lastConsolidatedDate: candidate.coachMemory.lastConsolidatedDate,
+            lastConsolidatedLessonId: candidate.coachMemory.lastConsolidatedLessonId,
+          }
+        : { weaknesses: {}, history: [] },
       onboardingDone: true,
     };
   } catch {

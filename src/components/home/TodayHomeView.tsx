@@ -7,8 +7,10 @@ import {
   MapPin,
   Play,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import { useProgressStore } from '../../store/ProgressContext';
+import { getActiveWeaknesses, getWeaknessCatalog } from '../../utils/coachMemory';
 import { BottomSheet } from '../ui/BottomSheet';
 
 export function TodayHomeView() {
@@ -51,6 +53,9 @@ export function TodayHomeView() {
     0,
     lessonModules.findIndex((m) => !doneDrills.includes(m.id))
   );
+  const coachFocus = state.coachMemory?.nextSessionFocus;
+  const activeWeaknesses = getActiveWeaknesses(state.coachMemory);
+  const weaknessCatalog = getWeaknessCatalog(locale);
 
   const primaryCta = (() => {
     if (lessonDone) {
@@ -178,6 +183,48 @@ export function TodayHomeView() {
           </button>
         </div>
       </section>
+
+      {/* Personalized Coach Focus Card (Slot 1) */}
+      {(coachFocus || activeWeaknesses.length > 0) && (
+        <section
+          data-testid="coach-focus-card"
+          className="app-card p-4 border border-indigo-200 bg-indigo-50/50 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-800">
+              <Sparkles className="w-4 h-4 text-indigo-600" />
+              <span>{locale === 'en' ? "Coach's Focus for Today" : '私教为你记着的今日重点'}</span>
+            </div>
+            {coachFocus?.recentWin && (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                ⭐ {locale === 'en' ? 'Recent Win' : '近期攻克'}
+              </span>
+            )}
+          </div>
+          <div className="text-sm font-extrabold text-slate-900">
+            {coachFocus?.headline ||
+              (activeWeaknesses[0]
+                ? weaknessCatalog[activeWeaknesses[0].id].label
+                : '')}
+          </div>
+          {coachFocus && (
+            <div className="space-y-1 text-xs text-slate-700 leading-relaxed">
+              <p>
+                <span className="font-bold text-indigo-700">
+                  {locale === 'en' ? 'Child: ' : '宝贝：'}
+                </span>
+                {coachFocus.childTip}
+              </p>
+              <p>
+                <span className="font-bold text-slate-900">
+                  {locale === 'en' ? 'Parent: ' : '家长：'}
+                </span>
+                {coachFocus.parentTip}
+              </p>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Compact Lesson Modules List — directly opens clicked moduleIdx */}
       <section className="space-y-2">

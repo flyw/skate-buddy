@@ -26,10 +26,13 @@ export function OnboardingFlow() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-center bg-[#F2F2F7]">
-      <div className="w-full md:max-w-[480px] min-h-screen bg-gradient-to-b from-indigo-50 via-white to-cyan-50 flex flex-col justify-between p-5 pt-safe pb-safe overflow-y-auto md:shadow-2xl">
+    <div
+      data-testid="onboarding-root"
+      className="fixed inset-0 z-50 h-[100dvh] flex justify-center bg-[#F2F2F7] overflow-hidden"
+    >
+      <div className="w-full md:max-w-[480px] h-full bg-gradient-to-b from-indigo-50 via-white to-cyan-50 flex flex-col overflow-hidden md:shadow-2xl">
         {/* Top Progress Bar + Language Switcher */}
-        <div className="flex items-center justify-between pt-2">
+        <div className="shrink-0 px-5 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             {[0, 1, 2].map((i) => (
               <span
@@ -59,8 +62,8 @@ export function OnboardingFlow() {
           </div>
         </div>
 
-        {/* Center Content */}
-        <div className="my-auto py-5">
+        {/* Center Content (independently scrollable so bottom CTA never overflows) */}
+        <div className="flex-1 min-h-0 overflow-y-auto app-scroll-area px-5 py-3">
           {step === 0 && (
             <div className="space-y-5 animate-pop">
               <div className="w-16 h-16 rounded-[20px] bg-gradient-to-br from-indigo-600 via-cyan-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/25">
@@ -185,8 +188,11 @@ export function OnboardingFlow() {
           )}
         </div>
 
-        {/* Bottom CTA */}
-        <div className="pb-2 flex items-center gap-2.5">
+        {/* Bottom CTA (pinned inside 100dvh viewport) */}
+        <div
+          data-testid="onboarding-footer"
+          className="shrink-0 px-5 pt-2.5 pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] bg-white/90 backdrop-blur-xs border-t border-black/[0.06] flex items-center gap-2.5"
+        >
           {step > 0 && (
             <button
               type="button"

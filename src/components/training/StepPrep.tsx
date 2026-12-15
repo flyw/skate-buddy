@@ -16,6 +16,7 @@ import { getOfflineWarmupCards } from '../../data/offlineGuides';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useProgressStore } from '../../store/ProgressContext';
 import { useTimerStore } from '../../store/TimerContext';
+import { getActiveWeaknesses, getWeaknessCatalog } from '../../utils/coachMemory';
 import { BottomSheet } from '../ui/BottomSheet';
 import { DualCoachCard } from './DualCoachCard';
 
@@ -46,6 +47,14 @@ export function StepPrep() {
   const allL1GearChecked = state.l1GearChecks.length === l1GearChecks.length;
   const hasHeelBrake = state.hasHeelBrake ?? true;
   const recallDone = Boolean(state.completedRecalls?.[currentLesson.id]);
+  const activeWeaknesses = getActiveWeaknesses(state.coachMemory);
+  const weaknessCatalog = getWeaknessCatalog(locale);
+  const highlightedGearIds = new Set(
+    activeWeaknesses
+      .map((w) => weaknessCatalog[w.id].gearCheckId)
+      .filter((id): id is string => Boolean(id))
+  );
+  const primaryWeaknessMeta = activeWeaknesses[0] ? weaknessCatalog[activeWeaknesses[0].id] : null;
 
   return (
     <div className="space-y-5 animate-pop">
@@ -186,12 +195,15 @@ export function StepPrep() {
             )}
             {safetyItems.map((item) => {
               const checked = state.safetyChecks.includes(item.id);
+              const coachHighlight = highlightedGearIds.has(item.id);
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => toggleSafety(item.id)}
-                  className="w-full flex items-center gap-3.5 px-4 py-3 text-left active:bg-slate-50 transition"
+                  className={`w-full flex items-center gap-3.5 px-4 py-3 text-left active:bg-slate-50 transition ${
+                    coachHighlight && !checked ? 'bg-amber-50/70' : ''
+                  }`}
                 >
                   <span
                     className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition ${
@@ -203,12 +215,19 @@ export function StepPrep() {
                     <Check className="w-3.5 h-3.5" strokeWidth={3} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div
-                      className={`text-sm font-bold ${
-                        checked ? 'text-slate-400 line-through' : 'text-slate-900'
-                      }`}
-                    >
-                      {item.label}
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`text-sm font-bold ${
+                          checked ? 'text-slate-400 line-through' : 'text-slate-900'
+                        }`}
+                      >
+                        {item.label}
+                      </span>
+                      {coachHighlight && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold shrink-0">
+                          {locale === 'en' ? 'Coach Focus' : '私教重点'}
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs text-slate-600 mt-0.5">{item.desc}</div>
                   </div>
@@ -348,6 +367,13 @@ export function StepPrep() {
                 <p className="text-xs text-slate-600 leading-relaxed">
                   {currentLesson.reviewDrill.detail}
                 </p>
+                {primaryWeaknessMeta && (
+                  <p className="text-[11px] font-bold text-indigo-700 pt-0.5">
+                    {locale === 'en'
+                      ? `Coach Recall Focus: ${primaryWeaknessMeta.remedialDrill.childCue}`
+                      : `私教同步唤醒（${primaryWeaknessMeta.shortTag}）：${primaryWeaknessMeta.remedialDrill.childCue}`}
+                  </p>
+                )}
               </div>
             </button>
             <button

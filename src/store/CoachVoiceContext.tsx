@@ -23,6 +23,7 @@ import {
   saveStoredApiKey,
   type GeminiLiveStatus,
 } from '../utils/geminiLive';
+import { buildCoachMemoryPromptContext } from '../utils/coachMemory';
 import { buildPageCoachSegments, buildStepIntroSegments } from '../utils/pageCoachScript';
 import { useProgressStore } from './ProgressContext';
 
@@ -76,6 +77,11 @@ export function CoachVoiceProvider({ children }: { children: React.ReactNode }) 
     state.voiceEnabled === false ? 'muted' : state.coachVerbosity || 'full';
   const voiceEnabled = coachVerbosity !== 'muted';
 
+  const memoryPromptContext = useMemo(
+    () => buildCoachMemoryPromptContext(state.coachMemory, locale, state.childProfile?.name),
+    [state.coachMemory, locale, state.childProfile?.name]
+  );
+
   useEffect(() => {
     const unsubStatus = geminiLive.subscribe((st, err) => {
       setGeminiStatus(st);
@@ -89,7 +95,7 @@ export function CoachVoiceProvider({ children }: { children: React.ReactNode }) 
     });
 
     if (apiKey && voiceEnabled && geminiLive.getStatus() === 'disconnected') {
-      geminiLive.connect(apiKey, locale);
+      geminiLive.connect(apiKey, locale, memoryPromptContext);
     }
 
     return () => {
@@ -97,7 +103,7 @@ export function CoachVoiceProvider({ children }: { children: React.ReactNode }) 
       unsubSpeak();
       unsubSub();
     };
-  }, [apiKey, voiceEnabled, locale]);
+  }, [apiKey, voiceEnabled, locale, memoryPromptContext]);
 
   // Stop voice and reset route ref on locale change
   const prevLocaleRef = useRef(locale);
@@ -107,10 +113,10 @@ export function CoachVoiceProvider({ children }: { children: React.ReactNode }) 
       stopCoachVoice();
       lastSpokenRouteRef.current = '';
       if (apiKey && geminiLive.isConnected()) {
-        geminiLive.connect(apiKey, locale);
+        geminiLive.connect(apiKey, locale, memoryPromptContext);
       }
     }
-  }, [locale, apiKey]);
+  }, [locale, apiKey, memoryPromptContext]);
 
   const getFullPageSegments = useCallback(
     () =>
@@ -168,6 +174,7 @@ export function CoachVoiceProvider({ children }: { children: React.ReactNode }) 
       l1GearChecks: state.l1GearChecks,
       geminiConnected: geminiStatus === 'connected',
       childName: state.childProfile?.name,
+      coachMemory: state.coachMemory,
     });
 
     if (introSegs.length === 0) return;

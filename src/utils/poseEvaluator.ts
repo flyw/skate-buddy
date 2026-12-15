@@ -1,5 +1,5 @@
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
-import type { CheckpointRuleId, Locale } from '../types/skating';
+import type { CheckpointRuleId, Locale, WeaknessId } from '../types/skating';
 
 export interface MetricResult {
   label: string;
@@ -17,6 +17,7 @@ export interface PoseEvalResult {
   kneeAngleDeg: number | null;
   leanDeg: number | null;
   handsUp: boolean;
+  detectedWeaknesses: WeaknessId[];
 }
 
 export interface CheckpointEvalResult {
@@ -185,6 +186,7 @@ export function evaluateSkatingPose(
       kneeAngleDeg: null,
       leanDeg: null,
       handsUp: false,
+      detectedWeaknesses: [],
     };
   }
 
@@ -280,6 +282,54 @@ export function evaluateSkatingPose(
     };
   }
 
+  const detectedWeaknesses: WeaknessId[] = [];
+  if (kneeAngle > 162) {
+    detectedWeaknesses.push('straight_knees');
+  }
+  if (hip.y > shoulder.y) {
+    if (leanDeg < 6) detectedWeaknesses.push('upright_torso');
+    else if (leanDeg > 34) detectedWeaknesses.push('hunched_back');
+  }
+  if (wrist && wristVis >= 0.4 && !handsUp) {
+    detectedWeaknesses.push('low_hands');
+  }
+
+  // Bilateral frontal inward-ankle/knee valgus check
+  const lHip = landmarks[23];
+  const rHip = landmarks[24];
+  const lKnee = landmarks[25];
+  const rKnee = landmarks[26];
+  const lAnkle = landmarks[27];
+  const rAnkle = landmarks[28];
+  const bilateralVis =
+    lHip &&
+    rHip &&
+    lKnee &&
+    rKnee &&
+    lAnkle &&
+    rAnkle &&
+    Math.min(
+      lHip.visibility ?? 0,
+      rHip.visibility ?? 0,
+      lKnee.visibility ?? 0,
+      rKnee.visibility ?? 0,
+      lAnkle.visibility ?? 0,
+      rAnkle.visibility ?? 0
+    ) >= 0.5;
+  if (bilateralVis && Math.abs(lHip.x - rHip.x) > 0.08) {
+    const midX = (lAnkle.x + rAnkle.x) / 2;
+    const leftValgus =
+      lAnkle.x < midX
+        ? lKnee.x - lAnkle.x > 0.035
+        : lAnkle.x - lKnee.x > 0.035;
+    const rightValgus =
+      rAnkle.x > midX
+        ? rAnkle.x - rKnee.x > 0.035
+        : rKnee.x - rAnkle.x > 0.035;
+    if (leftValgus) detectedWeaknesses.push('left_ankle_in');
+    if (rightValgus) detectedWeaknesses.push('right_ankle_in');
+  }
+
   const focusTip = getLessonFocusTip(lessonId, locale);
   let summary = isEn
     ? `✅ Great posture! ${focusTip || 'Keep that low stance!'}`
@@ -318,6 +368,7 @@ export function evaluateSkatingPose(
     kneeAngleDeg: kneeAngle,
     leanDeg,
     handsUp,
+    detectedWeaknesses,
   };
 }
 

@@ -20,7 +20,7 @@ import {
 } from '@mediapipe/tasks-vision';
 import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
 import { useProgressStore } from '../../store/ProgressContext';
-import type { AnimType, L1HotspotId, Locale, StepCheckpoint } from '../../types/skating';
+import type { AnimType, L1HotspotId, Locale, StepCheckpoint, WeaknessId } from '../../types/skating';
 import { playPassChime, triggerHaptic } from '../../utils/audio';
 import { geminiLive } from '../../utils/geminiLive';
 import {
@@ -91,7 +91,8 @@ export function PoseAnalyzer({
     samples: number;
     goodSamples: number;
     issueCounts: Record<string, number>;
-  }>({ samples: 0, goodSamples: 0, issueCounts: {} });
+    weaknessCounts: Partial<Record<WeaknessId, number>>;
+  }>({ samples: 0, goodSamples: 0, issueCounts: {}, weaknessCounts: {} });
 
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -171,8 +172,9 @@ export function PoseAnalyzer({
       goodRatePct,
       topIssue,
       samples: stats.samples,
+      weaknessCounts: { ...stats.weaknessCounts },
     });
-    sessionStatsRef.current = { samples: 0, goodSamples: 0, issueCounts: {} };
+    sessionStatsRef.current = { samples: 0, goodSamples: 0, issueCounts: {}, weaknessCounts: {} };
   }, [savePoseSummary]);
 
   const stopCamera = useCallback(() => {
@@ -346,6 +348,10 @@ export function PoseAnalyzer({
                       sessionStatsRef.current.issueCounts[k] =
                         (sessionStatsRef.current.issueCounts[k] || 0) + 1;
                     }
+                    evaluated.detectedWeaknesses.forEach((wid) => {
+                      sessionStatsRef.current.weaknessCounts[wid] =
+                        (sessionStatsRef.current.weaknessCounts[wid] || 0) + 1;
+                    });
                   }
 
                   latestSummaryRef.current = `${evaluated.metrics

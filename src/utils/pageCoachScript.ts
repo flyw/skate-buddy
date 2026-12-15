@@ -5,7 +5,7 @@ import {
   getLessons,
   getSafetyItems,
 } from '../data/localizedData';
-import type { Lesson, Locale, NavTab, TrainingStep } from '../types/skating';
+import type { CoachMemory, Lesson, Locale, NavTab, TrainingStep } from '../types/skating';
 
 export interface BuildPageScriptParams {
   locale: Locale;
@@ -20,6 +20,7 @@ export interface BuildPageScriptParams {
   l1GearChecks: string[];
   geminiConnected: boolean;
   childName?: string;
+  coachMemory?: CoachMemory;
 }
 
 /**
@@ -34,6 +35,7 @@ export function buildStepIntroSegments({
   activeModuleIdx,
   safetyChecks,
   childName,
+  coachMemory,
 }: BuildPageScriptParams): string[] {
   if (!isSessionOpen) return [];
 
@@ -50,17 +52,23 @@ export function buildStepIntroSegments({
 
   if (trainingStep === 'prep') {
     const remaining = safetyItems.length - safetyChecks.length;
+    const focusHeadline = coachMemory?.nextSessionFocus?.headline;
+    const focusSuffix = focusHeadline
+      ? isEn
+        ? ` Coach’s note: ${focusHeadline}`
+        : ` 私教重点提醒：${focusHeadline}`
+      : '';
     if (remaining > 0) {
       return [
         isEn
-          ? `${namePrefix}start with 5 minutes of off-skates warmup first, then check ${remaining} safety items before lacing up.`
-          : `${namePrefix}先不穿鞋热身 5 分钟，热完身再穿护具核对 ${remaining} 项安全检查。`,
+          ? `${namePrefix}start with 5 minutes of off-skates warmup first, then check ${remaining} safety items before lacing up.${focusSuffix}`
+          : `${namePrefix}先不穿鞋热身 5 分钟，热完身再穿护具核对 ${remaining} 项安全检查。${focusSuffix}`,
       ];
     }
     return [
       isEn
-        ? `${namePrefix}all safety gear is ready! Let’s start learning.`
-        : `${namePrefix}护具全部就绪！准备进入动作练习吧。`,
+        ? `${namePrefix}all safety gear is ready! Let’s start learning.${focusSuffix}`
+        : `${namePrefix}护具全部就绪！准备进入动作练习吧。${focusSuffix}`,
     ];
   }
 

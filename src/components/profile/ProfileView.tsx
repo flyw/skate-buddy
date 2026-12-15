@@ -12,6 +12,13 @@ import {
 } from 'lucide-react';
 import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
 import { useProgressStore } from '../../store/ProgressContext';
+import {
+  buildCoachMemoryPromptContext,
+  getActiveWeaknesses,
+  getMasteredWeaknesses,
+  getSuspectedWeaknesses,
+  getWeaknessCatalog,
+} from '../../utils/coachMemory';
 import { exportProgressJson } from '../../utils/storage';
 import { AiStudioBindPanel } from '../settings/AiStudioBindPanel';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -30,6 +37,7 @@ export function ProfileView() {
     resetAllProgress,
     updateChildProfile,
     setHasHeelBrake,
+    resolveWeakness,
     importProgressState,
     showToast,
   } = useProgressStore();
@@ -37,6 +45,7 @@ export function ProfileView() {
 
   const [confirmReset, setConfirmReset] = useState(false);
   const [bindSheetOpen, setBindSheetOpen] = useState(false);
+  const [memorySheetOpen, setMemorySheetOpen] = useState(false);
   const [childName, setChildName] = useState(state.childProfile?.name || '');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -44,6 +53,16 @@ export function ProfileView() {
   const pct = Math.round((doneCount / lessons.length) * 100);
   const notedLessons = lessons.filter((l) => (state.notes[l.id] || '').trim().length > 0);
   const earnedBadges = state.earnedBadges || [];
+  const activeWeaknesses = getActiveWeaknesses(state.coachMemory);
+  const masteredWeaknesses = getMasteredWeaknesses(state.coachMemory);
+  const suspectedWeaknesses = getSuspectedWeaknesses(state.coachMemory);
+  const memoryHistory = [...(state.coachMemory?.history || [])].reverse();
+  const weaknessCatalog = getWeaknessCatalog(locale);
+  const liveMemoryPreview = buildCoachMemoryPromptContext(
+    state.coachMemory,
+    locale,
+    state.childProfile?.name
+  );
 
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
@@ -207,6 +226,91 @@ export function ProfileView() {
             );
           })}
         </div>
+      </section>
+
+      {/* Coach Memory Archive Card */}
+      <section data-testid="coach-memory-card" className="app-card p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-extrabold text-slate-900">
+            {locale === 'en' ? 'Skater Coach Memory' : '宝贝运动记忆档案'}
+          </div>
+          <span className="text-[11px] font-bold text-indigo-600">
+            {locale === 'en'
+              ? `${activeWeaknesses.length} active · ${masteredWeaknesses.length} mastered`
+              : `${activeWeaknesses.length} 待练 · ${masteredWeaknesses.length} 已攻克`}
+          </span>
+        </div>
+
+        {activeWeaknesses.length === 0 && masteredWeaknesses.length === 0 ? (
+          <p className="text-xs text-slate-500 leading-relaxed">
+            {locale === 'en'
+              ? 'Use AI Lens during training so Coach remembers posture habits, tracks improvement, and graduates mastered skills.'
+              : '在动作练习中开启「AI 镜头」后，私教会自动记住宝贝的习惯短板，并在连续达标后自动毕业归档。'}
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {activeWeaknesses.map((w) => (
+              <div
+                key={w.id}
+                className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-slate-900 truncate">
+                    {weaknessCatalog[w.id].label}
+                  </div>
+                  <div className="text-[10px] text-slate-600">
+                    {w.status === 'improving'
+                      ? locale === 'en'
+                        ? `Improving (${w.goodStreak}/2)`
+                        : `改善中 (${w.goodStreak}/2)`
+                      : locale === 'en'
+                        ? `Active · Lesson ${w.lastLessonId}`
+                        : `活跃短板 · 第 ${w.lastLessonId} 课`}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => resolveWeakness(w.id, 'mastered')}
+                    className="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-extrabold active:scale-95"
+                  >
+                    {locale === 'en' ? 'Solved' : '已攻克'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => resolveWeakness(w.id, 'dismiss')}
+                    className="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-bold active:scale-95"
+                  >
+                    {locale === 'en' ? 'Ignore' : '忽略'}
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {masteredWeaknesses.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {masteredWeaknesses.map((w) => (
+                  <span
+                    key={w.id}
+                    className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold"
+                  >
+                    ⭐ {weaknessCatalog[w.id].shortTag}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <button
+          type="button"
+          data-testid="open-memory-details-btn"
+          onClick={() => setMemorySheetOpen(true)}
+          className="w-full h-9 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+        >
+          <span>{locale === 'en' ? 'View Full 3-Layer Memory' : '查看完整 3 层记忆档案'}</span>
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
       </section>
 
       {/* Notes Grouped List */}
@@ -407,6 +511,129 @@ export function ProfileView() {
         subtitle={t.profile.bindSheetSub}
       >
         <AiStudioBindPanel onBound={() => setBindSheetOpen(false)} />
+      </BottomSheet>
+
+      {/* Full 3-Layer Coach Memory Inspector Sheet */}
+      <BottomSheet
+        open={memorySheetOpen}
+        onClose={() => setMemorySheetOpen(false)}
+        title={locale === 'en' ? 'Full Coach Memory Archive' : '完整私教 3 层记忆档案'}
+        subtitle={
+          locale === 'en'
+            ? 'Working history · Weakness state machine · Live AI prompt'
+            : '镜检时间线 · 短板状态机 · 私教大脑实时上下文'
+        }
+      >
+        <div className="space-y-4">
+          {/* Layer 2: Suspected (Under Observation) */}
+          <div className="space-y-2">
+            <div className="text-xs font-extrabold text-slate-800">
+              {locale === 'en'
+                ? `Under Observation (${suspectedWeaknesses.length})`
+                : `观察中信号（${suspectedWeaknesses.length}）`}
+            </div>
+            {suspectedWeaknesses.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                {locale === 'en'
+                  ? 'No one-off suspected posture signals right now.'
+                  : '暂无单次偶发的待观察信号。'}
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {suspectedWeaknesses.map((w) => (
+                  <div
+                    key={w.id}
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 truncate">
+                        {weaknessCatalog[w.id].label}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {locale === 'en'
+                          ? `Seen once in L${w.lastLessonId} (${w.lastRatePct}%) — clears if clean next time`
+                          : `第 ${w.lastLessonId} 课首次发现（${w.lastRatePct}%），下次正常将自动清除`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => resolveWeakness(w.id, 'dismiss')}
+                      className="shrink-0 px-2 py-1 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-bold"
+                    >
+                      {locale === 'en' ? 'Dismiss' : '忽略'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Layer 1 & 3: AI Lens History Timeline */}
+          <div className="space-y-2">
+            <div className="text-xs font-extrabold text-slate-800">
+              {locale === 'en'
+                ? `AI Lens History (${memoryHistory.length})`
+                : `历次 AI 镜检成长记录（${memoryHistory.length}）`}
+            </div>
+            {memoryHistory.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                {locale === 'en'
+                  ? 'No AI Lens sessions recorded yet.'
+                  : '还没有 AI 镜头采样记录。'}
+              </p>
+            ) : (
+              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                {memoryHistory.map((h, idx) => (
+                  <div
+                    key={`${h.date}-${h.lessonId}-${idx}`}
+                    className="p-2.5 rounded-xl bg-slate-50 space-y-1"
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                      <span>
+                        {h.date} · {locale === 'en' ? `Lesson ${h.lessonId}` : `第 ${h.lessonId} 课`}
+                      </span>
+                      <span className="text-indigo-600 tabular-nums">{h.goodRatePct}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                      <div
+                        className="h-full bg-indigo-500"
+                        style={{ width: `${Math.min(100, Math.max(0, h.goodRatePct))}%` }}
+                      />
+                    </div>
+                    {h.triggeredIds.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {h.triggeredIds.map((wid) => (
+                          <span
+                            key={wid}
+                            className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold"
+                          >
+                            {weaknessCatalog[wid].shortTag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Layer 3: Live AI Brain Prompt Context Preview */}
+          <div className="space-y-1.5">
+            <div className="text-xs font-extrabold text-slate-800">
+              {locale === 'en' ? 'Live AI Coach Brain Context' : '私教大脑实时上下文预览'}
+            </div>
+            <pre
+              data-testid="live-memory-preview"
+              className="p-3 rounded-xl bg-slate-900 text-slate-100 text-[11px] leading-relaxed whitespace-pre-wrap font-sans"
+            >
+              {liveMemoryPreview ||
+                (locale === 'en'
+                  ? '(Empty — no active weaknesses or session focus yet)'
+                  : '（暂无活跃短板或专属重点，将按默认标准大纲带练）')}
+            </pre>
+          </div>
+        </div>
       </BottomSheet>
     </div>
   );

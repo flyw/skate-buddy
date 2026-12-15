@@ -15,19 +15,20 @@ type StatusListener = (status: GeminiLiveStatus, errorMsg?: string) => void;
 type SpeakingListener = (speaking: boolean) => void;
 type TranscriptListener = (text: string) => void;
 
-function getCoachSystemInstruction(locale: Locale): string {
+function getCoachSystemInstruction(locale: Locale, memoryContext?: string): string {
+  const memBlock = memoryContext?.trim() ? `\n\n${memoryContext.trim()}` : '';
   if (locale === 'en') {
     return `You are a warm, energetic, and professional parent-child inline skating coach guiding both the Child (learner) and Parent (helper).
 Rules:
 1. Speak in natural, conversational English like an encouraging outdoor coach. Never read punctuation marks aloud.
 2. When asked to broadcast a guidance segment, deliver all points, steps, cues, and mistake fixes clearly and smoothly without omitting information.
-3. When receiving live camera frames, pose angles, or parent voice questions, give concise (1–3 sentences) feedback on both the child's posture (knee bend, forward lean, arm balance, gear) and the parent's spotting, highlighting the top fix with encouragement.`;
+3. When receiving live camera frames, pose angles, or parent voice questions, give concise (1–3 sentences) feedback on both the child's posture (knee bend, forward lean, arm balance, gear) and the parent's spotting, highlighting the top fix with encouragement.${memBlock}`;
   }
   return `你是一位专业、温柔又有活力的亲子单排轮滑私教，同时指导「宝贝（学习者）」和「家长（辅助者）」。
 要求：
 1. 用自然口语化的中文回复，语气像真人在公园现场带练一样亲切，不要念出标点符号。
 2. 当收到“请用教练语气直接播报”的指令时，把给出的全部要点、步骤拆解、动作要领和避坑提醒完整、连贯、清晰地讲出来，不要随意删减信息。
-3. 当收到视频画面、姿态角度或家长语音提问时，简短有力（1～3 句）地同时观察宝贝动作（膝盖弯曲、前倾、双手平衡、护具）和家长辅助方式（有没有拽手腕、站位是否安全），指出最关键的一点并给予鼓励。`;
+3. 当收到视频画面、姿态角度或家长语音提问时，简短有力（1～3 句）地同时观察宝贝动作（膝盖弯曲、前倾、双手平衡、护具）和家长辅助方式（有没有拽手腕、站位是否安全），指出最关键的一点并给予鼓励。${memBlock}`;
 }
 
 function getErrText(
@@ -117,6 +118,7 @@ class GeminiLiveClient {
   private intentionalDisconnect = false;
   private lastApiKey = '';
   private currentLocale: Locale = 'en';
+  private lastMemoryContext = '';
 
   // Push-to-Talk microphone capture state
   private micStream: MediaStream | null = null;
@@ -132,7 +134,7 @@ class GeminiLiveClient {
       window.addEventListener('online', () => {
         if (!this.intentionalDisconnect && this.lastApiKey && !this.isConnected()) {
           this.reconnectAttempts = 0;
-          void this.connect(this.lastApiKey, this.currentLocale);
+          void this.connect(this.lastApiKey, this.currentLocale, this.lastMemoryContext);
         }
       });
     }
@@ -221,7 +223,7 @@ class GeminiLiveClient {
     this.reconnectAttempts += 1;
     this.reconnectTimer = window.setTimeout(() => {
       if (!this.intentionalDisconnect && this.lastApiKey && !this.isConnected()) {
-        void this.connect(this.lastApiKey, this.currentLocale);
+        void this.connect(this.lastApiKey, this.currentLocale, this.lastMemoryContext);
       }
     }, delayMs);
   }
@@ -343,23 +345,32 @@ class GeminiLiveClient {
     this.setStatus('disconnected');
   }
 
-  connect(apiKey: string, locale: Locale = 'en'): Promise<boolean> {
+  connect(apiKey: string, locale: Locale = 'en', memoryContext = ''): Promise<boolean> {
     const trimmed = apiKey.trim();
     if (!trimmed) {
       this.setStatus('error', getErrText(locale, 'emptyKey'));
       return Promise.resolve(false);
     }
 
-    if (this.isConnected() && this.currentLocale === locale) {
+    if (
+      this.isConnected() &&
+      this.currentLocale === locale &&
+      this.lastMemoryContext === memoryContext
+    ) {
       return Promise.resolve(true);
     }
 
-    if (this.connectPromise && this.currentLocale === locale) {
+    if (
+      this.connectPromise &&
+      this.currentLocale === locale &&
+      this.lastMemoryContext === memoryContext
+    ) {
       return this.connectPromise;
     }
 
     this.lastApiKey = trimmed;
     this.currentLocale = locale;
+    this.lastMemoryContext = memoryContext;
     this.disconnect();
     this.intentionalDisconnect = false;
     this.setStatus('connecting');
@@ -413,7 +424,7 @@ class GeminiLiveClient {
                 },
               },
               systemInstruction: {
-                parts: [{ text: getCoachSystemInstruction(locale) }],
+                parts: [{ text: getCoachSystemInstruction(locale, memoryContext) }],
               },
             },
           };

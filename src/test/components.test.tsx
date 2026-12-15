@@ -3,10 +3,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { CurriculumView } from '../components/curriculum/CurriculumView';
 import { TodayHomeView } from '../components/home/TodayHomeView';
 import { OnboardingFlow } from '../components/onboarding/OnboardingFlow';
+import { ProfileView } from '../components/profile/ProfileView';
 import { GuidedSessionView } from '../components/training/GuidedSessionView';
 import { PoseAnalyzer } from '../components/training/PoseAnalyzer';
 import { StepLearn } from '../components/training/StepLearn';
 import { StepPrep } from '../components/training/StepPrep';
+import { StepReview } from '../components/training/StepReview';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { getLessonModules } from '../data/lessonModules';
@@ -67,6 +69,9 @@ describe('UI components & key user flows', () => {
       );
     }
     renderWithStore(<Probe />);
+    expect(screen.getByTestId('onboarding-root').className).toContain('h-[100dvh]');
+    expect(screen.getByTestId('onboarding-root').className).toContain('overflow-hidden');
+    expect(screen.getByTestId('onboarding-footer').className).toContain('shrink-0');
     fireEvent.change(screen.getByPlaceholderText(/Leo|乐乐/), { target: { value: 'Mia' } });
     // Step 0 -> Step 1 -> Step 2 (no API key step!)
     fireEvent.click(screen.getByText(/Next|下一步/));
@@ -433,5 +438,56 @@ describe('UI components & key user flows', () => {
     fireEvent.click(screen.getByTestId('game-pill-btn'));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText(/Simon Says on Grass|草地西蒙说/)).toBeInTheDocument();
+  });
+
+  it('renders AI coach memory across TodayHomeView, StepLearn, StepReview, and ProfileView', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...DEFAULT_STATE,
+        onboardingDone: true,
+        currentLessonId: 2,
+        coachMemory: {
+          weaknesses: {
+            left_ankle_in: {
+              id: 'left_ankle_in',
+              status: 'active',
+              occurrences: 2,
+              goodStreak: 0,
+              lastSeenDate: '2026-12-15',
+              lastLessonId: 1,
+              lastRatePct: 45,
+            },
+          },
+          nextSessionFocus: {
+            generatedDate: '2026-12-15',
+            fromLessonId: 1,
+            headline: 'Next Focus: Left ankle upright',
+            childTip: 'Keep left skate wheels vertical.',
+            parentTip: 'Tighten left top buckle one notch.',
+            decision: 'advance_with_focus',
+            focusWeaknessIds: ['left_ankle_in'],
+            source: 'local',
+          },
+          history: [],
+        },
+      })
+    );
+
+    renderWithStore(<TodayHomeView />);
+    expect(screen.getByTestId('coach-focus-card')).toBeInTheDocument();
+
+    renderWithStore(<StepLearn />);
+    expect(screen.getByTestId('remedial-drill-card')).toBeInTheDocument();
+
+    renderWithStore(<StepReview />);
+    expect(screen.getByTestId('ai-review-card')).toBeInTheDocument();
+
+    renderWithStore(<ProfileView />);
+    expect(screen.getByTestId('coach-memory-card')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('open-memory-details-btn'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('live-memory-preview')).toHaveTextContent('Left Ankle Pronating Inward');
   });
 });

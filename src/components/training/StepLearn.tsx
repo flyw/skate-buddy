@@ -18,6 +18,7 @@ import { useProgressStore } from '../../store/ProgressContext';
 import { useTimerStore } from '../../store/TimerContext';
 import type { StepCheckpoint } from '../../types/skating';
 import { playPassChime, triggerHaptic } from '../../utils/audio';
+import { getAdaptivePrescription } from '../../utils/coachMemory';
 import { BottomSheet } from '../ui/BottomSheet';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { DualCoachCard } from './DualCoachCard';
@@ -48,6 +49,7 @@ export function StepLearn() {
     resetL1LiftCount,
     markCheckpointPassed,
     markDrillDone,
+    resolveWeakness,
     showToast,
   } = useProgressStore();
   const { speakCoachLine } = useCoachVoiceStore();
@@ -123,6 +125,7 @@ export function StepLearn() {
 
   const activeStepPassed = activeCheckpoint ? passedCheckpoints.includes(activeCheckpoint.id) : false;
   const activeStepDetail = activeCheckpoint ? mod.stepDetails?.[activeCheckpoint.stepIdx] : undefined;
+  const prescription = getAdaptivePrescription(state.coachMemory, locale);
 
   return (
     <div
@@ -527,6 +530,51 @@ export function StepLearn() {
         )}
 
         <DualCoachCard title={t.learn.coachTitle} script={coachScript} />
+
+        {prescription.mode === 'insert_remedial' && prescription.remedialDrill && (
+          <section
+            data-testid="remedial-drill-card"
+            className="app-card p-3.5 bg-amber-50/75 border border-amber-200 space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-extrabold text-amber-900">
+                ⚡ {prescription.remedialDrill.title}
+              </div>
+              <button
+                type="button"
+                onClick={() => resolveWeakness(prescription.remedialDrill!.weaknessId, 'mastered')}
+                className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold active:scale-95"
+              >
+                {locale === 'en' ? 'Mark Solved' : '已改善'}
+              </button>
+            </div>
+            <p className="text-xs text-slate-800 leading-relaxed">
+              <span className="font-bold text-amber-900">{locale === 'en' ? 'Child: ' : '宝贝：'}</span>
+              {prescription.remedialDrill.childCue}
+            </p>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              <span className="font-bold text-slate-900">{locale === 'en' ? 'Parent: ' : '家长：'}</span>
+              {prescription.remedialDrill.parentCue}
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                startCustomTimer(
+                  prescription.remedialDrill!.title,
+                  prescription.remedialDrill!.durationSec
+                )
+              }
+              className="h-8 px-3 rounded-xl bg-amber-600 text-white text-xs font-extrabold inline-flex items-center gap-1 active:scale-95"
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>
+                {locale === 'en'
+                  ? `Quick Fix ${prescription.remedialDrill.durationSec}s`
+                  : `临时补强 ${prescription.remedialDrill.durationSec}s`}
+              </span>
+            </button>
+          </section>
+        )}
 
         {currentLesson.gameDrill && activeModuleIdx === lessonModules.length - 1 && (
           <button

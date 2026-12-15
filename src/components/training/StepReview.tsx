@@ -1,12 +1,35 @@
 import { useEffect, useState } from 'react';
-import { Award, Camera, Check, NotebookPen } from 'lucide-react';
+import { Award, Camera, Check, NotebookPen, Sparkles } from 'lucide-react';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
 import { useProgressStore } from '../../store/ProgressContext';
+import { generateAiReviewAndFocus } from '../../utils/aiCoachPlanner';
+import {
+  EMPTY_COACH_MEMORY,
+  getActiveWeaknesses,
+  getMasteredWeaknesses,
+  getWeaknessCatalog,
+} from '../../utils/coachMemory';
 import { DualCoachCard } from './DualCoachCard';
 
 export function StepReview() {
-  const { state, locale, t, coaching, currentLesson, toggleDrill, toggleCriteria, updateNote, showToast } =
-    useProgressStore();
+  const {
+    state,
+    locale,
+    t,
+    coaching,
+    currentLesson,
+    toggleDrill,
+    toggleCriteria,
+    updateNote,
+    applyAiNextFocus,
+    resolveWeakness,
+    showToast,
+  } = useProgressStore();
+  const { apiKey } = useCoachVoiceStore();
+  const isOnline = useOnlineStatus();
   const [noteSaved, setNoteSaved] = useState(false);
+  const [aiGenerating, setAiGenerating] = useState(false);
 
   const doneDrills = state.completedDrills[currentLesson.id] || [];
   const doneCriteria = state.completedCriteria[currentLesson.id] || [];
@@ -14,10 +37,45 @@ export function StepReview() {
     currentLesson.passCriteria.length > 0 &&
     doneCriteria.length === currentLesson.passCriteria.length;
   const poseSummary = state.poseSummaries?.[currentLesson.id];
+  const coachMemory = state.coachMemory || EMPTY_COACH_MEMORY;
+  const activeWeaknesses = getActiveWeaknesses(coachMemory);
+  const masteredWeaknesses = getMasteredWeaknesses(coachMemory);
+  const weaknessCatalog = getWeaknessCatalog(locale);
+  const nextFocus = coachMemory.nextSessionFocus;
 
   useEffect(() => {
     setNoteSaved(false);
   }, [currentLesson.id]);
+
+  const handleRefineWithGemini = async () => {
+    if (!apiKey.trim() || !isOnline || aiGenerating) return;
+    setAiGenerating(true);
+    try {
+      const summaryForAi = poseSummary || {
+        lessonId: currentLesson.id,
+        date: new Date().toISOString().slice(0, 10),
+        goodRatePct: allCriteriaMet ? 85 : 65,
+        topIssue: locale === 'en' ? 'General balance practice' : '常规平衡与控速练习',
+        samples: 10,
+      };
+      const focus = await generateAiReviewAndFocus({
+        apiKey,
+        locale,
+        childName: state.childProfile?.name,
+        lesson: currentLesson,
+        summary: summaryForAi,
+        memory: coachMemory,
+      });
+      applyAiNextFocus(focus);
+      showToast(
+        locale === 'en'
+          ? '✨ AI Coach updated next-session focus!'
+          : '✨ AI 私教已生成下节课专属重点！'
+      );
+    } finally {
+      setAiGenerating(false);
+    }
+  };
 
   const appendPoseSummaryToNotes = () => {
     if (!poseSummary) return;
@@ -85,6 +143,134 @@ export function StepReview() {
       )}
 
       <DualCoachCard title={t.review.coachTitle} script={coaching.REVIEW_COACHING} />
+
+      {/* AI Coach Personalized Growth & Next-Session Focus Card (Slot 3) */}
+      {(nextFocus || activeWeaknesses.length > 0 || masteredWeaknesses.length > 0) && (
+        <section
+          data-testid="ai-review-card"
+          className="app-card p-4 border border-indigo-200 bg-indigo-50/40 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-900">
+              <Sparkles className="w-4 h-4 text-indigo-600" />
+              <span>
+                {locale === 'en'
+                  ? 'AI Coach Growth Report & Next Focus'
+                  : 'AI 私教成长复盘与下课重点'}
+              </span>
+            </div>
+            {nextFocus && (
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  nextFocus.decision === 'advance'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : nextFocus.decision === 'consolidate'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-indigo-100 text-indigo-800'
+                }`}
+              >
+                {nextFocus.decision === 'advance'
+                  ? locale === 'en'
+                    ? 'Ready to Advance'
+                    : '达标晋级'
+                  : nextFocus.decision === 'consolidate'
+                    ? locale === 'en'
+                      ? 'Consolidate Once'
+                      : '建议巩固 1 次'
+                    : locale === 'en'
+                      ? 'Advance with Focus'
+                      : '带重点晋级'}
+              </span>
+            )}
+          </div>
+
+          {nextFocus && (
+            <div className="p-3 rounded-2xl bg-white border border-indigo-100 space-y-1.5">
+              <div className="text-xs font-extrabold text-slate-900">{nextFocus.headline}</div>
+              <p className="text-xs text-slate-700 leading-relaxed">
+                <span className="font-bold text-indigo-700">
+                  {locale === 'en' ? 'Child: ' : '宝贝：'}
+                </span>
+                {nextFocus.childTip}
+              </p>
+              <p className="text-xs text-slate-700 leading-relaxed">
+                <span className="font-bold text-slate-900">
+                  {locale === 'en' ? 'Parent: ' : '家长：'}
+                </span>
+                {nextFocus.parentTip}
+              </p>
+            </div>
+          )}
+
+          {activeWeaknesses.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold text-slate-500">
+                {locale === 'en' ? 'Tracked Focus Areas' : '持续追踪短板（达标后自动毕业）'}
+              </div>
+              <div className="space-y-1.5">
+                {activeWeaknesses.map((w) => (
+                  <div
+                    key={w.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/70"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 truncate">
+                        {weaknessCatalog[w.id].label}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {w.status === 'improving'
+                          ? locale === 'en'
+                            ? `Improving (${w.goodStreak}/2)`
+                            : `改善中 (${w.goodStreak}/2 次即可毕业)`
+                          : locale === 'en'
+                            ? `Active (${w.lastRatePct}%)`
+                            : `待纠正（最近占比 ${w.lastRatePct}%）`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => resolveWeakness(w.id, 'mastered')}
+                      className="shrink-0 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold active:scale-95"
+                    >
+                      {locale === 'en' ? 'Solved' : '已攻克'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {masteredWeaknesses.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {masteredWeaknesses.slice(0, 3).map((w) => (
+                <span
+                  key={w.id}
+                  className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold"
+                >
+                  ⭐ {weaknessCatalog[w.id].shortTag}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {apiKey.trim() && isOnline && (
+            <button
+              type="button"
+              disabled={aiGenerating}
+              onClick={() => void handleRefineWithGemini()}
+              className="w-full h-9 rounded-xl bg-indigo-600 text-white text-xs font-extrabold disabled:opacity-60 active:scale-95 transition"
+            >
+              {aiGenerating
+                ? locale === 'en'
+                  ? 'Generating Personalized Focus...'
+                  : '正在生成 Gemini 深度复盘…'
+                : locale === 'en'
+                  ? 'Refine Review with Gemini'
+                  : '用 Gemini 生成深度专属复盘'}
+            </button>
+          )}
+        </section>
+      )}
 
       <section className="space-y-2">
         <div className="flex items-center justify-between px-1">

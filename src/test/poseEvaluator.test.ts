@@ -132,6 +132,34 @@ describe('poseEvaluator', () => {
     expect(evaluateCheckpoint('grass_jog_stop', grassStopLm, 'en').matched).toBe(true);
   });
 
+  it('populates detectedWeaknesses for straight_knees, upright_torso, and left_ankle_in', () => {
+    const straightAndUpright = makeLandmarks({
+      11: { x: 0.5, y: 0.2, z: 0, visibility: 0.95 },
+      12: { x: 0.5, y: 0.2, z: 0, visibility: 0.95 },
+      23: { x: 0.5, y: 0.5, z: 0, visibility: 0.95 },
+      24: { x: 0.5, y: 0.5, z: 0, visibility: 0.95 },
+      25: { x: 0.5, y: 0.7, z: 0, visibility: 0.95 },
+      26: { x: 0.5, y: 0.7, z: 0, visibility: 0.95 },
+      27: { x: 0.5, y: 0.9, z: 0, visibility: 0.95 },
+      28: { x: 0.5, y: 0.9, z: 0, visibility: 0.95 },
+    });
+    const res1 = evaluateSkatingPose(straightAndUpright, 'zh');
+    expect(res1.detectedWeaknesses).toContain('straight_knees');
+    expect(res1.detectedWeaknesses).toContain('upright_torso');
+
+    const leftValgus = makeLandmarks({
+      23: { x: 0.42, y: 0.5, z: 0, visibility: 0.95 },
+      24: { x: 0.58, y: 0.5, z: 0, visibility: 0.95 },
+      25: { x: 0.49, y: 0.7, z: 0, visibility: 0.95 }, // left knee caving inward toward midline
+      26: { x: 0.58, y: 0.7, z: 0, visibility: 0.95 },
+      27: { x: 0.41, y: 0.9, z: 0, visibility: 0.95 },
+      28: { x: 0.59, y: 0.9, z: 0, visibility: 0.95 },
+    });
+    const res2 = evaluateSkatingPose(leftValgus, 'en');
+    expect(res2.detectedWeaknesses).toContain('left_ankle_in');
+    expect(res2.detectedWeaknesses).not.toContain('right_ankle_in');
+  });
+
   it('HoldToPassTracker accumulates hold time and decays gently on brief wobble', () => {
     const tracker = new HoldToPassTracker(1000);
     expect(tracker.update(true, 1000)).toEqual({ progress: 0, passed: false });

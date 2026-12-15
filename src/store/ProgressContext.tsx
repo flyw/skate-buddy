@@ -26,13 +26,20 @@ import type {
   Lesson,
   Locale,
   NavTab,
+  NextSessionFocus,
   PoseSessionSummary,
   SafetyItem,
   SkatingState,
   TrainingStep,
   GearCheckItem,
+  WeaknessId,
 } from '../types/skating';
 import { playChime, playPassChime, triggerHaptic } from '../utils/audio';
+import {
+  dismissWeakness,
+  markWeaknessMastered,
+  recordPoseObservation,
+} from '../utils/coachMemory';
 import {
   DEFAULT_STATE,
   getTodayKey,
@@ -151,6 +158,8 @@ export interface ProgressContextValue {
   resetAllProgress: () => void;
   markCheckpointPassed: (moduleKey: string, checkpointId: string) => void;
   savePoseSummary: (summary: PoseSessionSummary) => void;
+  applyAiNextFocus: (focus: NextSessionFocus) => void;
+  resolveWeakness: (id: WeaknessId, action: 'mastered' | 'dismiss') => void;
   updateChildProfile: (profile: ChildProfile) => void;
   setHasHeelBrake: (value: boolean) => void;
   toggleRecall: (lessonId: number) => void;
@@ -592,15 +601,55 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const savePoseSummary = useCallback((summary: PoseSessionSummary) => {
+  const savePoseSummary = useCallback(
+    (summary: PoseSessionSummary) => {
+      setState((prev) => ({
+        ...prev,
+        poseSummaries: {
+          ...(prev.poseSummaries || {}),
+          [summary.lessonId]: summary,
+        },
+        coachMemory: recordPoseObservation(prev.coachMemory, summary, prev.locale || 'en'),
+      }));
+    },
+    []
+  );
+
+  const applyAiNextFocus = useCallback((focus: NextSessionFocus) => {
     setState((prev) => ({
       ...prev,
-      poseSummaries: {
-        ...(prev.poseSummaries || {}),
-        [summary.lessonId]: summary,
+      coachMemory: {
+        weaknesses: prev.coachMemory?.weaknesses || {},
+        history: prev.coachMemory?.history || [],
+        ...prev.coachMemory,
+        nextSessionFocus: focus,
       },
     }));
   }, []);
+
+  const resolveWeakness = useCallback(
+    (id: WeaknessId, action: 'mastered' | 'dismiss') => {
+      triggerHaptic(14);
+      const today = getTodayKey();
+      setState((prev) => ({
+        ...prev,
+        coachMemory:
+          action === 'mastered'
+            ? markWeaknessMastered(prev.coachMemory, id, today)
+            : dismissWeakness(prev.coachMemory, id),
+      }));
+      showToast(
+        action === 'mastered'
+          ? locale === 'en'
+            ? '🎉 Marked as mastered!'
+            : '🎉 已标记为攻克！'
+          : locale === 'en'
+            ? 'Weakness note dismissed'
+            : '已忽略该提醒'
+      );
+    },
+    [locale, showToast]
+  );
 
   const updateChildProfile = useCallback((profile: ChildProfile) => {
     setState((prev) => ({
@@ -711,6 +760,8 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       resetAllProgress,
       markCheckpointPassed,
       savePoseSummary,
+      applyAiNextFocus,
+      resolveWeakness,
       updateChildProfile,
       setHasHeelBrake,
       toggleRecall,
@@ -769,6 +820,8 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       resetAllProgress,
       markCheckpointPassed,
       savePoseSummary,
+      applyAiNextFocus,
+      resolveWeakness,
       updateChildProfile,
       setHasHeelBrake,
       toggleRecall,

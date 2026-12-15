@@ -68,12 +68,68 @@ export interface ChildProfile {
   avatar: string;
 }
 
+export type WeaknessId =
+  | 'straight_knees'
+  | 'upright_torso'
+  | 'hunched_back'
+  | 'low_hands'
+  | 'left_ankle_in'
+  | 'right_ankle_in';
+
+export type WeaknessStatus = 'suspected' | 'active' | 'improving' | 'mastered';
+
+export interface WeaknessRecord {
+  id: WeaknessId;
+  status: WeaknessStatus;
+  occurrences: number;
+  goodStreak: number;
+  lastSeenDate: string;
+  lastLessonId: number;
+  lastRatePct: number;
+  masteredDate?: string;
+}
+
+export interface RemedialMicroDrill {
+  weaknessId: WeaknessId;
+  title: string;
+  durationSec: number;
+  childCue: string;
+  parentCue: string;
+  gearCheckId?: string;
+}
+
+export interface NextSessionFocus {
+  generatedDate: string;
+  fromLessonId: number;
+  headline: string;
+  childTip: string;
+  parentTip: string;
+  decision: 'advance' | 'advance_with_focus' | 'consolidate';
+  focusWeaknessIds: WeaknessId[];
+  recentWin?: string;
+  source: 'gemini' | 'local';
+}
+
+export interface CoachMemory {
+  weaknesses: Partial<Record<WeaknessId, WeaknessRecord>>;
+  nextSessionFocus?: NextSessionFocus;
+  lastConsolidatedDate?: string;
+  lastConsolidatedLessonId?: number;
+  history: Array<{
+    date: string;
+    lessonId: number;
+    goodRatePct: number;
+    triggeredIds: WeaknessId[];
+  }>;
+}
+
 export interface PoseSessionSummary {
   lessonId: number;
   date: string;
   goodRatePct: number;
   topIssue: string;
   samples: number;
+  weaknessCounts?: Partial<Record<WeaknessId, number>>;
 }
 
 export interface SafetyItem {
@@ -193,4 +249,5 @@ export interface SkatingState {
   hasHeelBrake?: boolean;
   completedRecalls?: Record<number, boolean>;
   completedGames?: Record<number, boolean>;
+  coachMemory?: CoachMemory;
 }
