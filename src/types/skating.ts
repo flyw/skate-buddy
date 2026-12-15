@@ -63,6 +63,16 @@ export interface StepCheckpoint {
   voicePass: string;
 }
 
+export interface RewardSticker {
+  id: string;
+  emoji: string;
+  titleZh: string;
+  titleEn: string;
+  lessonId: number;
+  date: string;
+  tier: 'star' | 'trophy';
+}
+
 export interface ChildProfile {
   name: string;
   avatar: string;
@@ -250,4 +260,6 @@ export interface SkatingState {
   completedRecalls?: Record<number, boolean>;
   completedGames?: Record<number, boolean>;
   coachMemory?: CoachMemory;
+  rewardStars?: number;
+  rewardStickers?: RewardSticker[];
 }

@@ -34,10 +34,12 @@ export interface MicroGateEvalContext {
   detectedPoseCount: number;
   locale: Locale;
   smoother?: PoseAngleSmoother;
+  relaxed?: boolean;
 }
 
 export interface MicroGateEvalResult {
   matched: boolean;
+  status?: 'matched' | 'close' | 'miss';
   hint: string;
   metricValue?: string;
 }
@@ -184,12 +186,14 @@ export function evaluateMicroGate(
     if (evalResult.fullBodyVisible) {
       return {
         matched: true,
+        status: 'matched',
         hint: gate.voicePass,
         metricValue: zh ? '全身入镜' : 'Full body',
       };
     }
     return {
       matched: false,
+      status: 'miss',
       hint: evalResult.framingHint || gate.voiceFix,
       metricValue: zh ? '调整机位' : 'Adjust',
     };
@@ -199,6 +203,7 @@ export function evaluateMicroGate(
     if (!evalResult.fullBodyVisible) {
       return {
         matched: false,
+        status: 'miss',
         hint: evalResult.framingHint || (zh ? '保持孩子全身在画面中' : 'Keep child full body in frame'),
         metricValue: zh ? '待入镜' : 'Framing',
       };
@@ -207,12 +212,14 @@ export function evaluateMicroGate(
     if (detectedPoseCount >= 1) {
       return {
         matched: true,
+        status: 'matched',
         hint: gate.voicePass,
         metricValue: detectedPoseCount >= 2 ? (zh ? '双人同框' : 'Spotting') : (zh ? '已就位' : 'Ready'),
       };
     }
     return {
       matched: false,
+      status: 'miss',
       hint: gate.voiceFix,
       metricValue: zh ? '等待就位' : 'Waiting',
     };
@@ -221,6 +228,7 @@ export function evaluateMicroGate(
   if (!evalResult.fullBodyVisible) {
     return {
       matched: false,
+      status: 'miss',
       hint: evalResult.framingHint || (zh ? '请保持全身入镜' : 'Keep full body visible'),
       metricValue: '--',
     };
@@ -231,14 +239,25 @@ export function evaluateMicroGate(
     if (knee == null) {
       return {
         matched: false,
+        status: 'miss',
         hint: zh ? '侧身或正面露清楚双腿膝盖' : 'Keep both knees clearly visible',
         metricValue: '--',
       };
     }
-    const matched = knee >= 95 && knee <= 165;
+    const minDeg = ctx.relaxed ? 90 : 95;
+    const maxDeg = ctx.relaxed ? 172 : 165;
+    const matched = knee >= minDeg && knee <= maxDeg;
+    const isClose = !matched && knee >= 85 && knee <= 174;
     return {
       matched,
-      hint: matched ? gate.voicePass : gate.voiceFix,
+      status: matched ? 'matched' : isClose ? 'close' : 'miss',
+      hint: matched
+        ? gate.voicePass
+        : isClose
+          ? zh
+            ? '就差一点点，膝盖再弯一点！'
+            : 'Almost there, bend knees just a bit more!'
+          : gate.voiceFix,
       metricValue: `${Math.round(knee)}°`,
     };
   }
@@ -248,14 +267,25 @@ export function evaluateMicroGate(
     if (lean == null) {
       return {
         matched: false,
+        status: 'miss',
         hint: zh ? '请把肩膀和髋部完整露在画面中' : 'Keep shoulders and hips visible',
         metricValue: '--',
       };
     }
-    const matched = lean >= 4 && lean <= 42;
+    const minLean = ctx.relaxed ? 2 : 4;
+    const maxLean = ctx.relaxed ? 45 : 42;
+    const matched = lean >= minLean && lean <= maxLean;
+    const isClose = !matched && lean >= 1.5 && lean <= 48;
     return {
       matched,
-      hint: matched ? gate.voicePass : gate.voiceFix,
+      status: matched ? 'matched' : isClose ? 'close' : 'miss',
+      hint: matched
+        ? gate.voicePass
+        : isClose
+          ? zh
+            ? '很接近了，上身再往前探一点点！'
+            : 'So close, lean chest forward just a tiny bit!'
+          : gate.voiceFix,
       metricValue: `${Math.round(lean)}°`,
     };
   }
@@ -264,6 +294,7 @@ export function evaluateMicroGate(
     const matched = evalResult.handsUp;
     return {
       matched,
+      status: matched ? 'matched' : 'miss',
       hint: matched ? gate.voicePass : gate.voiceFix,
       metricValue: matched ? (zh ? '已前举' : 'Up') : (zh ? '偏低' : 'Low'),
     };
@@ -272,8 +303,14 @@ export function evaluateMicroGate(
   // core_action
   const ruleId = gate.checkpointRuleId ?? 'general_low_stance';
   const cpRes = evaluateCheckpoint(ruleId, landmarks, locale, smoother);
+  const closeRelaxed =
+    !cpRes.matched &&
+    Boolean(ctx.relaxed) &&
+    evalResult.fullBodyVisible &&
+    (evalResult.kneeAngleDeg ?? 180) <= 170;
   return {
     matched: cpRes.matched,
+    status: cpRes.matched ? 'matched' : closeRelaxed ? 'close' : 'miss',
     hint: cpRes.matched ? gate.voicePass : cpRes.framingHint || cpRes.hint,
     metricValue: cpRes.matched ? '✓' : '…',
   };

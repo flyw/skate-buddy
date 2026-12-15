@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CoachInterventionDirector,
   POST_SPEECH_DIGEST_MS,
+  RELAXED_MODE_MS,
   SAFETY_HAZARD_HOLD_MS,
   SAFETY_THROTTLE_MS,
   SILENT_WATCH_INTERVAL_MS,
@@ -159,7 +160,17 @@ describe('CoachInterventionDirector', () => {
       })
     ).toBe('stuck_coaching');
 
-    // Does not fire stuck_coaching a second time for the same gate
+    // Does not fire stuck_coaching a second time for the same gate; only fires encourage_relaxed at >=10s
+    expect(
+      director.evaluateFrame({
+        nowMs: 9000,
+        gateId: 'knee_bend',
+        gateMatched: false,
+        fullBodyVisible: true,
+        leanDeg: 14,
+        isStandingGate: true,
+      })
+    ).toBe('none');
     expect(
       director.evaluateFrame({
         nowMs: 15000,
@@ -169,7 +180,7 @@ describe('CoachInterventionDirector', () => {
         leanDeg: 14,
         isStandingGate: true,
       })
-    ).toBe('none');
+    ).toBe('encourage_relaxed');
   });
 
   it('fires stuck_coaching at 3.5s when not in cooldown and resets cleanly on resetForGate', () => {
@@ -199,6 +210,7 @@ describe('CoachInterventionDirector', () => {
     ).toBe('stuck_coaching');
 
     director.resetForGate(20000);
+    expect(director.isRelaxedMode(20000)).toBe(false);
     // Still within 4.5s digestion from t=4500? 20000 is well past 9000, so 23500 fires again
     expect(
       director.evaluateFrame({
@@ -210,14 +222,28 @@ describe('CoachInterventionDirector', () => {
         isStandingGate: true,
       })
     ).toBe('stuck_coaching');
+
+    // At 10s (RELAXED_MODE_MS), switches to encourage_relaxed once per gate
+    expect(director.isRelaxedMode(20000 + RELAXED_MODE_MS)).toBe(true);
+    expect(
+      director.evaluateFrame({
+        nowMs: 20000 + RELAXED_MODE_MS,
+        gateId: 'arm_balance',
+        gateMatched: false,
+        fullBodyVisible: true,
+        leanDeg: 12,
+        isStandingGate: true,
+      })
+    ).toBe('encourage_relaxed');
   });
 });
 
 describe('buildCoachEventPrompt', () => {
-  it('builds bilingual prompts for all 4 coach events', () => {
+  it('builds bilingual prompts for all coach events', () => {
     const events = [
       'safety_alert',
       'stuck_coaching',
+      'encourage_relaxed',
       'gate_passed_transition',
       'checkpoint_passed',
     ] as const;

@@ -35,6 +35,8 @@ export const DEFAULT_STATE: SkatingState = {
   completedRecalls: {},
   completedGames: {},
   coachMemory: { weaknesses: {}, history: [] },
+  rewardStars: 0,
+  rewardStickers: [],
 };
 
 export function loadInitialState(todayKey = getTodayKey()): SkatingState {
@@ -59,6 +61,8 @@ export function loadInitialState(todayKey = getTodayKey()): SkatingState {
       hasHeelBrake: parsed.hasHeelBrake ?? true,
       completedRecalls: parsed.completedRecalls || {},
       completedGames: parsed.completedGames || {},
+      rewardStars: typeof parsed.rewardStars === 'number' ? parsed.rewardStars : 0,
+      rewardStickers: Array.isArray(parsed.rewardStickers) ? parsed.rewardStickers : [],
       coachMemory: parsed.coachMemory
         ? {
             weaknesses: parsed.coachMemory.weaknesses || {},

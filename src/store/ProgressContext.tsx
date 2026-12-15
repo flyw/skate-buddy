@@ -28,6 +28,7 @@ import type {
   NavTab,
   NextSessionFocus,
   PoseSessionSummary,
+  RewardSticker,
   SafetyItem,
   SkatingState,
   TrainingStep,
@@ -166,6 +167,7 @@ export interface ProgressContextValue {
   toggleGameDone: (lessonId: number) => void;
   importProgressState: (raw: string) => boolean;
   patchState: (updater: (prev: SkatingState) => SkatingState) => void;
+  awardPracticeReward: (reward: { stars: number; sticker?: Omit<RewardSticker, 'date'> }) => void;
 
   celebrationBadge: string | null;
   dismissCelebration: () => void;
@@ -706,6 +708,34 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     setState(updater);
   }, []);
 
+  const awardPracticeReward = useCallback(
+    (reward: { stars: number; sticker?: Omit<RewardSticker, 'date'> }) => {
+      setState((prev) => {
+        const nextStars = (prev.rewardStars || 0) + Math.max(0, reward.stars);
+        const existingStickers = prev.rewardStickers || [];
+        let nextStickers = existingStickers;
+        if (reward.sticker) {
+          const today = getTodayKey();
+          const alreadyEarned = existingStickers.some(
+            (s) => s.id === reward.sticker!.id && s.date === today
+          );
+          if (!alreadyEarned) {
+            nextStickers = [
+              ...existingStickers,
+              { ...reward.sticker, date: today },
+            ].slice(-60);
+          }
+        }
+        return {
+          ...prev,
+          rewardStars: nextStars,
+          rewardStickers: nextStickers,
+        };
+      });
+    },
+    []
+  );
+
   const dismissCelebration = useCallback(() => {
     setCelebrationBadge(null);
   }, []);
@@ -768,6 +798,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       toggleGameDone,
       importProgressState,
       patchState,
+      awardPracticeReward,
       celebrationBadge,
       dismissCelebration,
       toastMessage,
@@ -828,6 +859,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       toggleGameDone,
       importProgressState,
       patchState,
+      awardPracticeReward,
       celebrationBadge,
       dismissCelebration,
       toastMessage,

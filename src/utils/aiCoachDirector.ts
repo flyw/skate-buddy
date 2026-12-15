@@ -6,8 +6,13 @@ export const POST_SPEECH_DIGEST_MS = 4500;
 export const SAFETY_HAZARD_HOLD_MS = 1500;
 export const SAFETY_THROTTLE_MS = 6000;
 export const STUCK_INTERVENE_MS = 3500;
+export const RELAXED_MODE_MS = 10000;
 
-export type CoachInterventionEvent = 'none' | 'safety_alert' | 'stuck_coaching';
+export type CoachInterventionEvent =
+  | 'none'
+  | 'safety_alert'
+  | 'stuck_coaching'
+  | 'encourage_relaxed';
 
 export interface CoachDirectorFrameInput {
   nowMs: number;
@@ -32,6 +37,7 @@ export function shouldSendSilentWatchFrame(nowMs: number, lastSentMs: number): b
 export class CoachInterventionDirector {
   private gateEnteredAtMs = 0;
   private stuckAlertedForGate = false;
+  private relaxedEncouragedForGate = false;
   private isCoachSpeaking = false;
   private digestCooldownUntilMs = 0;
   private hazardStartedAtMs: number | null = null;
@@ -40,7 +46,12 @@ export class CoachInterventionDirector {
   resetForGate(nowMs: number): void {
     this.gateEnteredAtMs = nowMs;
     this.stuckAlertedForGate = false;
+    this.relaxedEncouragedForGate = false;
     this.hazardStartedAtMs = null;
+  }
+
+  isRelaxedMode(nowMs: number): boolean {
+    return nowMs - this.gateEnteredAtMs >= RELAXED_MODE_MS;
   }
 
   onSpeakingStateChange(speaking: boolean, nowMs: number): void {
@@ -101,12 +112,27 @@ export class CoachInterventionDirector {
       return 'stuck_coaching';
     }
 
+    if (
+      !gateMatched &&
+      !this.relaxedEncouragedForGate &&
+      nowMs - this.gateEnteredAtMs >= RELAXED_MODE_MS
+    ) {
+      this.relaxedEncouragedForGate = true;
+      this.markCoachSpoke(nowMs);
+      return 'encourage_relaxed';
+    }
+
     return 'none';
   }
 }
 
 export interface BuildCoachEventPromptParams {
-  event: 'safety_alert' | 'stuck_coaching' | 'gate_passed_transition' | 'checkpoint_passed';
+  event:
+    | 'safety_alert'
+    | 'stuck_coaching'
+    | 'encourage_relaxed'
+    | 'gate_passed_transition'
+    | 'checkpoint_passed';
   locale: Locale;
   lessonTitle: string;
   checkpointTitle: string;
@@ -175,6 +201,13 @@ export function buildCoachEventPrompt(params: BuildCoachEventPromptParams): stri
       return `${contextHeader} STUCK COACHING (3.5s): Based on the continuous video stream you watched over the last few seconds, pinpoint the real root cause (Dad's hand/stance, Mom's framing, or child's posture) in 1 encouraging, concrete sentence.`;
     }
     return `${contextHeader} 【卡点点拨】当前这一步已停留 3.5 秒。请结合你刚才连续观察到的十几秒画面，直接指出真正卡住的原因（爸爸手势/站位、妈妈机位或孩子发力），用 1 句鼓励且具体的话点拨。`;
+  }
+
+  if (event === 'encourage_relaxed') {
+    if (isEn) {
+      return `${contextHeader} ANTI-FRUSTRATION ENCOURAGEMENT (10s+): Praise the 5-year-old's effort first, give a playful metaphor (e.g., little penguin sitting on a tiny stool), and invite Dad to lightly help so the child wins right away—zero criticism, 1 warm sentence.`;
+    }
+    return `${contextHeader} 【防挫败鼓励模式】5 岁小朋友已经认真尝试 10 秒了。请先表扬小朋友很勇敢、很努力，再用一个童趣比喻（比如“小企鹅坐小板凳”）并邀请爸爸轻扶帮忙，零批评，用 1 句温暖有感染力的话帮他立刻赢一次！`;
   }
 
   if (event === 'gate_passed_transition') {

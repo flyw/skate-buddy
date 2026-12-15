@@ -160,16 +160,22 @@ describe('poseEvaluator', () => {
     expect(res2.detectedWeaknesses).not.toContain('right_ankle_in');
   });
 
-  it('HoldToPassTracker accumulates hold time and decays gently on brief wobble', () => {
+  it('HoldToPassTracker protects 400ms wobble grace, freezes on close, and supports setRequiredMs', () => {
     const tracker = new HoldToPassTracker(1000);
     expect(tracker.update(true, 1000)).toEqual({ progress: 0, passed: false });
     expect(tracker.update(true, 1250)).toEqual({ progress: 0.25, passed: false });
     expect(tracker.update(true, 1500)).toEqual({ progress: 0.5, passed: false });
-    // Brief wobble for 250ms decays by 100ms (0.4x), leaving 400ms
-    expect(tracker.update(false, 1750)).toEqual({ progress: 0.4, passed: false });
-    // Hold 600ms more (in <=250ms steps) -> 1000ms -> passed!
-    tracker.update(true, 2000);
-    tracker.update(true, 2250);
-    expect(tracker.update(true, 2350)).toEqual({ progress: 1, passed: true });
+    // Brief 250ms wobble within 400ms grace -> progress stays at 0.5
+    expect(tracker.update(false, 1750)).toEqual({ progress: 0.5, passed: false });
+    // 'close' holds progress steady without decaying
+    expect(tracker.update('close', 2000)).toEqual({ progress: 0.5, passed: false });
+    // Exceeding 400ms miss streak decays gently at 0.25x (250ms + 250ms = 500ms > 400ms -> -62.5ms)
+    tracker.update(false, 2250);
+    const afterDecay = tracker.update(false, 2500);
+    expect(afterDecay.progress).toBeLessThan(0.5);
+    expect(afterDecay.progress).toBeGreaterThan(0.4);
+    // Quietly lowering requiredMs to 600ms passes immediately when holdMs >= 600ms
+    tracker.setRequiredMs(600);
+    expect(tracker.update(true, 2750)).toEqual({ progress: 1, passed: true });
   });
 });

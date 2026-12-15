@@ -23,7 +23,12 @@ import {
 import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
 import { useProgressStore } from '../../store/ProgressContext';
 import type { AnimType, L1HotspotId, Locale, StepCheckpoint, WeaknessId } from '../../types/skating';
-import { playPassChime, triggerHaptic } from '../../utils/audio';
+import {
+  playCelebrationFanfare,
+  playHalfwaySparkle,
+  playPassChime,
+  triggerHaptic,
+} from '../../utils/audio';
 import {
   CoachInterventionDirector,
   buildCoachEventPrompt,
@@ -76,7 +81,7 @@ export function PoseAnalyzer({
   refTitle,
   autoStart = true,
 }: PoseAnalyzerProps) {
-  const { locale, t, currentLesson, savePoseSummary } = useProgressStore();
+  const { locale, t, currentLesson, savePoseSummary, awardPracticeReward } = useProgressStore();
   const { voiceEnabled, geminiStatus, speakCoachLine } = useCoachVoiceStore();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -97,6 +102,8 @@ export function PoseAnalyzer({
   const lastUiSyncTsRef = useRef<number>(0);
   const lastSilentFrameTsRef = useRef<number>(0);
   const setupCompletedRef = useRef<boolean>(false);
+  const halfwaySparkledRef = useRef<boolean>(false);
+  const relaxedAppliedRef = useRef<boolean>(false);
   const latestSummaryRef = useRef<string>('');
   const checkpointPassedLockRef = useRef<boolean>(false);
   const unmountedRef = useRef<boolean>(false);
@@ -152,6 +159,8 @@ export function PoseAnalyzer({
   activeCheckpointRef.current = activeCheckpoint;
   const onCheckpointPassedRef = useRef(onCheckpointPassed);
   onCheckpointPassedRef.current = onCheckpointPassed;
+  const awardPracticeRewardRef = useRef(awardPracticeReward);
+  awardPracticeRewardRef.current = awardPracticeReward;
 
   const microGates = useMemo(
     () =>
@@ -197,6 +206,8 @@ export function PoseAnalyzer({
     const reqMs = Math.round((gate?.holdSeconds ?? activeCheckpoint?.holdSeconds ?? 1.5) * 1000);
     holdTrackerRef.current = new HoldToPassTracker(reqMs);
     directorRef.current.resetForGate(performance.now());
+    halfwaySparkledRef.current = false;
+    relaxedAppliedRef.current = false;
     setHoldProgress(0);
     setActiveGateMetric('--');
     setCheckpointHint(gate?.title || activeCheckpoint?.voiceIntro || '');
@@ -301,8 +312,19 @@ export function PoseAnalyzer({
       return;
     }
     checkpointPassedLockRef.current = true;
-    playPassChime();
+    playCelebrationFanfare();
     triggerHaptic(35);
+    awardPracticeRewardRef.current({
+      stars: 3,
+      sticker: {
+        id: cp.id,
+        emoji: '🌟',
+        titleZh: cp.title,
+        titleEn: cp.title,
+        lessonId: currentLessonRef.current.id,
+        tier: 'trophy',
+      },
+    });
     if (voiceEnabledRef.current && aiVoiceOnRef.current) {
       speakCoachLine(cp.voicePass, true);
     }
@@ -514,17 +536,33 @@ export function PoseAnalyzer({
                   let cpHint = evaluated.summary;
                   let gateMetric = '--';
                   if (cp && activeGate && !checkpointPassedLockRef.current) {
+                    const isRelaxed = directorRef.current.isRelaxedMode(now);
+                    if (isRelaxed && !relaxedAppliedRef.current) {
+                      relaxedAppliedRef.current = true;
+                      holdTrackerRef.current.setRequiredMs(
+                        Math.max(600, Math.round(activeGate.holdSeconds * 600))
+                      );
+                    }
                     const gateRes = evaluateMicroGate(activeGate, {
                       landmarks: lm,
                       evalResult: evaluated,
                       detectedPoseCount: result.landmarks.length,
                       locale: localeRef.current,
                       smoother: smootherRef.current,
+                      relaxed: isRelaxed,
                     });
                     cpHint = gateRes.hint;
                     gateMetric = gateRes.metricValue ?? '--';
-                    const tracked = holdTrackerRef.current.update(gateRes.matched, now);
+                    const tracked = holdTrackerRef.current.update(
+                      gateRes.status ?? gateRes.matched,
+                      now
+                    );
                     nextProgress = tracked.progress;
+
+                    if (tracked.progress >= 0.55 && !tracked.passed && !halfwaySparkledRef.current) {
+                      halfwaySparkledRef.current = true;
+                      playHalfwaySparkle();
+                    }
 
                     if (tracked.passed) {
                       if (activeGate.id === 'parent_spot') {
@@ -533,6 +571,7 @@ export function PoseAnalyzer({
                       if (microGateIdxRef.current < microGatesRef.current.length - 1) {
                         playPassChime();
                         triggerHaptic(20);
+                        awardPracticeRewardRef.current({ stars: 1 });
                         const nextIdx = microGateIdxRef.current + 1;
                         const nextGate = microGatesRef.current[nextIdx] ?? null;
                         microGateIdxRef.current = nextIdx;
@@ -561,8 +600,19 @@ export function PoseAnalyzer({
                         }
                       } else {
                         checkpointPassedLockRef.current = true;
-                        playPassChime();
+                        playCelebrationFanfare();
                         triggerHaptic(35);
+                        awardPracticeRewardRef.current({
+                          stars: 3,
+                          sticker: {
+                            id: cp.id,
+                            emoji: '🌟',
+                            titleZh: cp.title,
+                            titleEn: cp.title,
+                            lessonId: currentLessonRef.current.id,
+                            tier: 'trophy',
+                          },
+                        });
                         if (voiceEnabledRef.current && aiVoiceOnRef.current) {
                           if (geminiLive.isConnected()) {
                             captureAndSendFrame(vid);
@@ -658,6 +708,34 @@ export function PoseAnalyzer({
                           );
                         } else {
                           speakCoachLine(activeGate.voiceFix, false);
+                        }
+                      } else if (
+                        intervention === 'encourage_relaxed' &&
+                        voiceEnabledRef.current &&
+                        aiVoiceOnRef.current
+                      ) {
+                        if (geminiLive.isConnected()) {
+                          captureAndSendFrame(vid);
+                          geminiLive.askVisualFeedback(
+                            buildCoachEventPrompt({
+                              event: 'encourage_relaxed',
+                              locale: localeRef.current,
+                              lessonTitle: currentLessonRef.current.title,
+                              checkpointTitle: cp.title,
+                              childZone: childZoneRef.current,
+                              multiPerson: detectedPoseCountRef.current > 1,
+                              metricsSummary: latestSummaryRef.current,
+                              gate: activeGate,
+                            }),
+                            false
+                          );
+                        } else {
+                          speakCoachLine(
+                            localeRef.current === 'en'
+                              ? "You're doing awesome! Pretend to sit on a tiny stool with Dad's help and count to two!"
+                              : '宝贝已经很努力啦！假装坐小板凳，爸爸轻轻扶着数到 2 就通关！',
+                            false
+                          );
                         }
                       }
                     }
@@ -1098,7 +1176,15 @@ export function PoseAnalyzer({
                   }`}
                 >
                   <CheckCircle2 className="w-3 h-3" />
-                  <span>{locale === 'en' ? 'Parent Pass →' : '家长判过 →'}</span>
+                  <span>
+                    {showParentRescue
+                      ? locale === 'en'
+                        ? 'Encourage Pass ⭐'
+                        : '鼓励通过 ⭐'
+                      : locale === 'en'
+                        ? 'Parent Pass →'
+                        : '家长判过 →'}
+                  </span>
                 </button>
               </div>
 

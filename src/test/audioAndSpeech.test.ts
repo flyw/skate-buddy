@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { playChime, playPassChime, resetAudioContextForTest } from '../utils/audio';
+import {
+  playCelebrationFanfare,
+  playChime,
+  playHalfwaySparkle,
+  playPassChime,
+  resetAudioContextForTest,
+} from '../utils/audio';
 import { pickVoice, resetVoicesCacheForTest } from '../utils/speech';
 
 describe('audio singleton & speech voices caching', () => {
@@ -42,6 +48,8 @@ describe('audio singleton & speech voices caching', () => {
     playChime();
     playChime();
     playPassChime();
+    playHalfwaySparkle();
+    playCelebrationFanfare();
     expect(constructCount).toBe(1);
   });
 

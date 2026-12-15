@@ -156,6 +156,34 @@ export function ProfileView() {
             );
           })}
         </div>
+
+        <div
+          data-testid="profile-sticker-shelf"
+          className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2"
+        >
+          <div className="text-[11px] font-bold text-amber-700">
+            {locale === 'en'
+              ? `Sticker Jar: ⭐ ${state.rewardStars || 0}`
+              : `小红花贴纸罐：⭐ ${state.rewardStars || 0}`}
+          </div>
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            {(state.rewardStickers || []).length > 0 ? (
+              (state.rewardStickers || []).slice(-8).map((st) => (
+                <span
+                  key={`${st.id}-${st.date}`}
+                  title={locale === 'en' ? st.titleEn : st.titleZh}
+                  className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-sm shrink-0"
+                >
+                  {st.emoji}
+                </span>
+              ))
+            ) : (
+              <span className="text-[11px] text-slate-400">
+                {locale === 'en' ? 'No stickers yet' : '暂未解锁贴纸'}
+              </span>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* Child Profile & Badges Wall */}
@@ -225,6 +253,34 @@ export function ProfileView() {
               </div>
             );
           })}
+        </div>
+
+        <div
+          data-testid="profile-sticker-shelf"
+          className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2"
+        >
+          <div className="text-[11px] font-bold text-amber-700">
+            {locale === 'en'
+              ? `Sticker Jar: ⭐ ${state.rewardStars || 0}`
+              : `小红花贴纸罐：⭐ ${state.rewardStars || 0}`}
+          </div>
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            {(state.rewardStickers || []).length > 0 ? (
+              (state.rewardStickers || []).slice(-8).map((st) => (
+                <span
+                  key={`${st.id}-${st.date}`}
+                  title={locale === 'en' ? st.titleEn : st.titleZh}
+                  className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-sm shrink-0"
+                >
+                  {st.emoji}
+                </span>
+              ))
+            ) : (
+              <span className="text-[11px] text-slate-400">
+                {locale === 'en' ? 'No stickers yet' : '暂未解锁贴纸'}
+              </span>
+            )}
+          </div>
         </div>
       </section>
 

@@ -117,6 +117,52 @@ export function StepReview() {
         </div>
       </section>
 
+      <section
+        data-testid="kid-reward-box"
+        className="app-card p-4 border border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50/70 space-y-2.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-2xl leading-none">🌟</span>
+            <div>
+              <div className="text-xs font-extrabold text-amber-900">
+                {locale === 'en' ? "Today's Sticker Jar" : '宝贝的小红花罐'}
+              </div>
+              <div className="text-[11px] text-amber-700">
+                {locale === 'en'
+                  ? 'Show this to your little skater after practice!'
+                  : '练完给宝贝看看自己攒下的星星和贴纸吧'}
+              </div>
+            </div>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-amber-400/30 text-amber-900 text-sm font-black tabular-nums">
+            ⭐ {state.rewardStars || 0}
+          </span>
+        </div>
+
+        {(state.rewardStickers || []).length > 0 ? (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {(state.rewardStickers || []).slice(-6).reverse().map((st) => (
+              <div
+                key={`${st.id}-${st.date}`}
+                className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 shadow-2xs inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-800"
+              >
+                <span className="text-base leading-none">{st.emoji}</span>
+                <span className="truncate max-w-[140px]">
+                  {locale === 'en' ? st.titleEn : st.titleZh}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-[11px] text-amber-800/80">
+            {locale === 'en'
+              ? 'Pass a micro-gate or checkpoint in AI Pose Coach to earn stars and stickers!'
+              : '在「AI 镜头纠错」每通过一个动作步骤即可攒星星、解锁贴纸！'}
+          </p>
+        )}
+      </section>
+
       {poseSummary && (
         <section className="app-card p-4 space-y-2.5 border border-cyan-200 bg-cyan-50/40">
           <div className="flex items-center justify-between gap-2">

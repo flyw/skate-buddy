@@ -69,13 +69,23 @@ export class PoseAngleSmoother {
 export class HoldToPassTracker {
   private holdMs = 0;
   private lastTs: number | null = null;
-  private readonly requiredMs: number;
+  private missStreakMs = 0;
+  private requiredMs: number;
+  private readonly wobbleGraceMs: number;
 
-  constructor(requiredMs = 1500) {
-    this.requiredMs = requiredMs;
+  constructor(requiredMs = 1500, wobbleGraceMs = 400) {
+    this.requiredMs = Math.max(400, requiredMs);
+    this.wobbleGraceMs = Math.max(0, wobbleGraceMs);
   }
 
-  update(matched: boolean, nowMs: number): { progress: number; passed: boolean } {
+  setRequiredMs(ms: number): void {
+    this.requiredMs = Math.max(400, ms);
+  }
+
+  update(
+    state: boolean | 'matched' | 'close' | 'miss',
+    nowMs: number
+  ): { progress: number; passed: boolean } {
     if (this.lastTs === null) {
       this.lastTs = nowMs;
       return { progress: 0, passed: false };
@@ -83,11 +93,20 @@ export class HoldToPassTracker {
     const dt = Math.max(0, Math.min(250, nowMs - this.lastTs));
     this.lastTs = nowMs;
 
-    if (matched) {
+    const normalized =
+      typeof state === 'boolean' ? (state ? 'matched' : 'miss') : state;
+
+    if (normalized === 'matched') {
+      this.missStreakMs = 0;
       this.holdMs = Math.min(this.requiredMs, this.holdMs + dt);
+    } else if (normalized === 'close') {
+      // Nearly there: freeze progress without decaying so minor wobble doesn't frustrate
+      this.missStreakMs = 0;
     } else {
-      // Gentle decay so minor child wobble does not reset progress to 0
-      this.holdMs = Math.max(0, this.holdMs - dt * 0.4);
+      this.missStreakMs += dt;
+      if (this.missStreakMs > this.wobbleGraceMs) {
+        this.holdMs = Math.max(0, this.holdMs - dt * 0.25);
+      }
     }
 
     const progress = Math.min(1, this.holdMs / this.requiredMs);
@@ -100,6 +119,7 @@ export class HoldToPassTracker {
   reset(): void {
     this.holdMs = 0;
     this.lastTs = null;
+    this.missStreakMs = 0;
   }
 }
 
