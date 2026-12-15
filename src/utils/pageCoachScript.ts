@@ -45,7 +45,7 @@ export function buildStepIntroSegments({
     : '';
   const l1Modules = getL1Modules(locale);
   const safetyItems = getSafetyItems(locale);
-  const { PREP_COACHING, L1_MODULE_COACHING, LESSON_COACHING, COOLDOWN_COACHING, REVIEW_COACHING } =
+  const { L1_MODULE_COACHING, LESSON_COACHING, COOLDOWN_COACHING, REVIEW_COACHING } =
     getCoachingData(locale);
 
   if (trainingStep === 'prep') {
@@ -53,14 +53,14 @@ export function buildStepIntroSegments({
     if (remaining > 0) {
       return [
         isEn
-          ? `${namePrefix}let’s do a quick ${remaining}-point gear check before lacing up. ${PREP_COACHING.helperCue}`
-          : `${namePrefix}上鞋前先核对 ${remaining} 项安全护具。${PREP_COACHING.helperCue}`,
+          ? `${namePrefix}start with 5 minutes of off-skates warmup first, then check ${remaining} safety items before lacing up.`
+          : `${namePrefix}先不穿鞋热身 5 分钟，热完身再穿护具核对 ${remaining} 项安全检查。`,
       ];
     }
     return [
       isEn
-        ? `${namePrefix}all safety gear is ready! Tap Start 5:00 to warm up.`
-        : `${namePrefix}护具全部就绪！点下方开始 5 分钟热身吧。`,
+        ? `${namePrefix}all safety gear is ready! Let’s start learning.`
+        : `${namePrefix}护具全部就绪！准备进入动作练习吧。`,
     ];
   }
 
@@ -79,6 +79,15 @@ export function buildStepIntroSegments({
       isEn
         ? `${namePrefix}now practicing ${modName}. ${script.learnerCue}`
         : `${namePrefix}这组练「${modName}」。${script.learnerCue}`,
+    ];
+  }
+
+  if (trainingStep === 'game') {
+    const game = currentLesson.gameDrill;
+    return [
+      isEn
+        ? `${namePrefix}game time! Let’s play ${game?.title || 'our skating game'}. ${game?.rules || ''}`
+        : `${namePrefix}趣味游戏时间到！我们来玩「${game?.title || '亲子轮滑游戏'}」。${game?.rules || ''}`,
     ];
   }
 
@@ -209,6 +218,20 @@ export function buildPageCoachSegments({
       return segs;
     }
 
+    if (trainingStep === 'game') {
+      const game = currentLesson.gameDrill;
+      segs.push(
+        isEn
+          ? `Game time: ${game?.title || 'Parent-Child Skating Game'}, ${game?.durationMin || 3} minutes.`
+          : `趣味巩固游戏：${game?.title || '亲子轮滑游戏'}，建议玩${game?.durationMin || 3}分钟。`
+      );
+      if (game) {
+        segs.push(isEn ? `${who}: ${game.rules}` : `${who}玩法：${game.rules}`);
+        segs.push(isEn ? `Parent: ${game.parentRole}` : `家长配合：${game.parentRole}`);
+      }
+      return segs;
+    }
+
     if (trainingStep === 'cooldown') {
       segs.push(isEn ? 'Great workout! Time for cooldown stretching.' : '辛苦啦，现在进入课后放松与拉伸！');
       segs.push(isEn ? `${who}: ${COOLDOWN_COACHING.learnerCue}` : `${who}这样做：${COOLDOWN_COACHING.learnerCue}`);
@@ -241,8 +264,8 @@ export function buildPageCoachSegments({
   if (activeTab === 'curriculum') {
     segs.push(
       isEn
-        ? `4-week 12-lesson roadmap, ${completedLessons.length} lessons passed.`
-        : `这里是4周12课训练路线图，目前已过关${completedLessons.length}课。`
+        ? `4-stage 12-lesson roadmap, ${completedLessons.length} lessons passed.`
+        : `这里是4阶段12课训练路线图，目前已过关${completedLessons.length}课。`
     );
     return segs;
   }

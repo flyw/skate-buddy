@@ -5,10 +5,13 @@ export type AnimType =
   | 'l1_weight_shift'
   | 'l1_penguin_squat'
   | 'penguin'
+  | 'ready_roll'
   | 'lemon'
   | 'push_glide'
   | 'heel_brake'
+  | 'grass_stop'
   | 'glide_stop'
+  | 'a_frame_turn'
   | 'scissor_turn'
   | 'single_foot'
   | 's_plow'
@@ -21,7 +24,7 @@ export type L1HotspotId = 'feet' | 'knees' | 'torso' | 'hands';
 export type TimerPhase = 'warmup' | 'core' | 'cooldown';
 
 export type Locale = 'en' | 'zh';
-export type TrainingStep = 'prep' | 'learn' | 'cooldown' | 'review';
+export type TrainingStep = 'prep' | 'learn' | 'game' | 'cooldown' | 'review';
 
 export type NavTab = 'train' | 'curriculum' | 'toolkit' | 'profile';
 
@@ -42,7 +45,10 @@ export type CheckpointRuleId =
   | 'side_push_extend'
   | 'scissor_stance'
   | 'single_foot_straight'
-  | 't_stop_stance';
+  | 't_stop_stance'
+  | 'ready_roll_parallel'
+  | 'a_frame_turn_lean'
+  | 'grass_jog_stop';
 
 export interface StepCheckpoint {
   id: string;
@@ -112,12 +118,32 @@ export interface DrillItem {
   durationMin?: number;
   steps?: string[];
   coachTip?: string;
+  animType?: AnimType;
 }
 
 export interface MistakeItem {
   mistake: string;
   consequence?: string;
   fix: string;
+}
+
+export interface LessonReviewDrill {
+  title: string;
+  detail: string;
+  fromLessonId: number;
+}
+
+export interface LessonGameDrill {
+  title: string;
+  durationMin: number;
+  rules: string;
+  parentRole: string;
+}
+
+export interface LessonDryLandDrill {
+  title: string;
+  cue: string;
+  durationSec: number;
 }
 
 export interface Lesson {
@@ -134,6 +160,10 @@ export interface Lesson {
   cues: string[];
   mistakes: MistakeItem[];
   passCriteria: string[];
+  dryLandDrill?: LessonDryLandDrill;
+  reviewDrill?: LessonReviewDrill;
+  gameDrill?: LessonGameDrill;
+  requiredLessonIds?: number[];
 }
 
 export type LearnStageMode = 'anim' | 'video' | 'ai';
@@ -160,4 +190,7 @@ export interface SkatingState {
   childProfile?: ChildProfile;
   earnedBadges?: string[];
   poseSummaries?: Record<number, PoseSessionSummary>;
+  hasHeelBrake?: boolean;
+  completedRecalls?: Record<number, boolean>;
+  completedGames?: Record<number, boolean>;
 }

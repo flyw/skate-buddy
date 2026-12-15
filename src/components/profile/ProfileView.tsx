@@ -7,6 +7,7 @@ import {
   Globe,
   KeyRound,
   RotateCcw,
+  ShieldCheck,
   Upload,
 } from 'lucide-react';
 import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
@@ -28,6 +29,7 @@ export function ProfileView() {
     reopenOnboarding,
     resetAllProgress,
     updateChildProfile,
+    setHasHeelBrake,
     importProgressState,
     showToast,
   } = useProgressStore();
@@ -126,7 +128,7 @@ export function ProfileView() {
             return (
               <div key={w} className="p-2.5 rounded-2xl bg-slate-50 text-center">
                 <div className="text-[11px] font-bold text-slate-500">
-                  {locale === 'en' ? `${t.profile.weekPrefix} ${w}` : `第 ${w} 周`}
+                  {locale === 'en' ? `${t.profile.weekPrefix} ${w}` : `阶段 ${w}`}
                 </div>
                 <div className="text-sm font-extrabold text-slate-900 mt-0.5 tabular-nums">
                   {weekDone}/3
@@ -261,6 +263,28 @@ export function ProfileView() {
             </span>
             <span className="px-2.5 py-1 rounded-full bg-slate-100 text-xs font-extrabold text-slate-700">
               {locale === 'en' ? 'English → 中文' : '中文 → English'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setHasHeelBrake(!(state.hasHeelBrake ?? true))}
+            className="w-full px-4 py-3.5 flex items-center justify-between text-left active:bg-slate-50 transition"
+          >
+            <span className="flex items-center gap-3 text-sm font-bold text-slate-800">
+              <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+                <ShieldCheck className="w-4 h-4" />
+              </span>
+              <span>{locale === 'en' ? 'Skate Brake Setup' : '轮滑鞋刹车配置'}</span>
+            </span>
+            <span className="px-2.5 py-1 rounded-full bg-slate-100 text-xs font-extrabold text-slate-700">
+              {(state.hasHeelBrake ?? true)
+                ? locale === 'en'
+                  ? 'With Heel Brake'
+                  : '带后跟刹车块'
+                : locale === 'en'
+                  ? 'No Heel Brake'
+                  : '无刹车块（平花鞋）'}
             </span>
           </button>
 

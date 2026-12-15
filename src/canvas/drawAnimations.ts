@@ -675,6 +675,74 @@ export function renderAnimationFrame({
     }
   }
 
+  // ========== 第 2 课：走 3 步 + 双脚平行滑行（Ready Roll） ==========
+  else if (type === 'ready_roll') {
+    if (lockedStepIdx != null) {
+      drawGrid(ctx, w, h, 0);
+      if (lockedStepIdx === 0) {
+        drawTopSkate(ctx, cx - 24, cy + 16, -0.42, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 24, cy + 6, 0.42, 'R');
+        drawCOG(ctx, cx - 10, cy + 10);
+        phaseText = '定格 1：外八字小步走 3 步获得初速';
+      } else if (lockedStepIdx === 1) {
+        ctx.strokeStyle = 'rgba(6, 182, 212, 0.35)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 18, cy + 56);
+        ctx.lineTo(cx - 18, cy - 56);
+        ctx.moveTo(cx + 18, cy + 56);
+        ctx.lineTo(cx + 18, cy - 56);
+        ctx.stroke();
+        drawArrow(ctx, cx, cy + 36, cx, cy - 42, '#22d3ee');
+        drawTopSkate(ctx, cx - 18, cy, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 18, cy, 0, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, cy);
+        phaseText = '定格 2：双脚并拢平行屈膝滑行 1–2 秒';
+      } else {
+        drawTopSkate(ctx, cx - 20, cy + 6, -0.5, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 20, cy + 6, 0.5, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, cy + 8);
+        phaseText = '定格 3：扶膝下蹲并转回 V 字锁轮停稳';
+      }
+    } else {
+      const t = (animTime * 0.65) % 3;
+      drawGrid(ctx, w, h, animTime * 34);
+      if (t < 1.1) {
+        const u = t / 1.1;
+        const step = Math.sin(u * Math.PI * 2);
+        drawTopSkate(ctx, cx - 22, cy + 12 - Math.max(0, step) * 14, -0.4, 'L', {
+          lifted: step > 0.2,
+        });
+        drawTopSkate(ctx, cx + 22, cy + 12 - Math.max(0, -step) * 14, 0.4, 'R', {
+          lifted: -step > 0.2,
+          brake: true,
+        });
+        drawCOG(ctx, cx + step * 12, cy + 10);
+        phaseText = '外八字小步走 3 步 · 建立初速';
+      } else if (t < 2.2) {
+        const u = (t - 1.1) / 1.1;
+        const y = cy + 18 - u * 44;
+        ctx.strokeStyle = 'rgba(6, 182, 212, 0.35)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 18, cy + 44);
+        ctx.lineTo(cx - 18, y - 24);
+        ctx.moveTo(cx + 18, cy + 44);
+        ctx.lineTo(cx + 18, y - 24);
+        ctx.stroke();
+        drawTopSkate(ctx, cx - 18, y, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 18, y, 0, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, y);
+        phaseText = '双脚平行屈膝滑行（Ready Roll）';
+      } else {
+        drawTopSkate(ctx, cx - 20, cy - 18, -0.5, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 20, cy - 18, 0.5, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, cy - 16);
+        phaseText = '扶膝下蹲 · V 字锁轮停稳';
+      }
+    }
+  }
+
   // ========== 第 3 课：葫芦步 ==========
   else if (type === 'lemon') {
     if (lockedStepIdx != null) {
@@ -893,7 +961,140 @@ export function renderAnimationFrame({
               : '交替蹬地滑行 · 眼睛看标线';
   }
 
-  // ========== 第 7 课：剪刀步转弯 ==========
+  // ========== 第 4 课：户外草地跑停避险 ==========
+  else if (type === 'grass_stop') {
+    const grassY = h * 0.46;
+    const drawSplitSurface = () => {
+      drawGrid(ctx, w, h, 0);
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+      ctx.fillRect(0, 0, w, grassY);
+      ctx.strokeStyle = '#10b981';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(16, grassY);
+      ctx.lineTo(w - 16, grassY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#047857';
+      ctx.font = 'bold 11px Noto Sans SC, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('草坪缓冲带', w - 20, grassY - 8);
+    };
+
+    if (lockedStepIdx != null) {
+      drawSplitSurface();
+      if (lockedStepIdx === 0) {
+        const y = h * 0.68;
+        drawTopSkate(ctx, cx - 18, y + 10, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 18, y - 10, 0, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, y);
+        phaseText = '定格 1：低重心错脚接近草坪边缘';
+      } else if (lockedStepIdx === 1) {
+        const y = h * 0.27;
+        drawTopSkate(ctx, cx - 20, y - 12, -0.15, 'L', { lifted: true, highlight: true });
+        drawTopSkate(ctx, cx + 20, y + 10, 0.15, 'R', { brake: true });
+        drawCOG(ctx, cx + 8, y);
+        phaseText = '定格 2：入草坪切小碎步跑停卸力';
+      } else {
+        const y = h * 0.24;
+        drawTopSkate(ctx, cx - 22, y, -0.45, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 22, y, 0.45, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, y + 2);
+        phaseText = '定格 3：稳稳停住 · V 字锁轮站稳';
+      }
+    } else {
+      const t = (animTime * 0.48) % 1;
+      drawSplitSurface();
+      const y = h - 32 - t * (h * 0.62);
+      const onGrass = y < grassY;
+      if (!onGrass) {
+        drawTopSkate(ctx, cx - 18, y + 10, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 18, y - 10, 0, 'R', { brake: true });
+        drawCOG(ctx, cx, y);
+        phaseText = '低重心错脚滑向草坪边缘';
+      } else {
+        const jog = Math.sin(animTime * 10);
+        drawTopSkate(ctx, cx - 20, y - jog * 8, -0.2, 'L', { lifted: jog > 0.2 });
+        drawTopSkate(ctx, cx + 20, y + jog * 8, 0.2, 'R', {
+          lifted: jog < -0.2,
+          brake: true,
+        });
+        drawCOG(ctx, cx, y);
+        phaseText = '踩入草地小碎步跑停 · 安全卸力';
+      }
+    }
+  }
+
+  // ========== 第 7 课：A 字宽站姿转弯 ==========
+  else if (type === 'a_frame_turn') {
+    const r = Math.min(w, h) * 0.42;
+    const arcCx = cx - r * 0.58;
+    const arcCy = cy + r * 0.34;
+    const drawCurve = () => {
+      drawGrid(ctx, w, h, 0);
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.22)';
+      ctx.lineWidth = 34;
+      ctx.beginPath();
+      ctx.arc(arcCx, arcCy, r, -Math.PI * 0.48, 0.12);
+      ctx.stroke();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(arcCx + r * 0.42, arcCy - r * 0.25, 7, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    if (lockedStepIdx != null) {
+      drawCurve();
+      if (lockedStepIdx === 0) {
+        drawTopSkate(ctx, cx - 30, cy + 20, 0.15, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 30, cy + 20, -0.15, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, cy + 16);
+        phaseText = '定格 1：双脚宽于肩摆出稳固 A 字站姿';
+      } else if (lockedStepIdx === 1) {
+        const ang = -Math.PI * 0.24;
+        const px = arcCx + Math.cos(ang) * r;
+        const py = arcCy + Math.sin(ang) * r;
+        const heading = ang;
+        drawTopSkate(ctx, px - 22, py - 10, heading + 0.12, 'L');
+        drawTopSkate(ctx, px + 22, py + 10, heading - 0.2, 'R', { highlight: true, brake: true });
+        drawArrow(ctx, px + 24, py + 10, px - 12, py - 14, '#10b981');
+        drawCOG(ctx, px + 6, py + 2);
+        phaseText = '定格 2：压住外侧脚内侧轮 · 平稳画弧左转';
+      } else {
+        drawTopSkate(ctx, cx - 24, cy - 36, 0, 'L', { highlight: true });
+        drawTopSkate(ctx, cx + 24, cy - 36, 0, 'R', { highlight: true, brake: true });
+        drawCOG(ctx, cx, cy - 36);
+        phaseText = '定格 3：回正双脚低重心直线滑出';
+      }
+    } else {
+      const t = (animTime * 0.42) % 1;
+      const ang = 0.08 - t * Math.PI * 0.54;
+      const px = arcCx + Math.cos(ang) * r;
+      const py = arcCy + Math.sin(ang) * r;
+      const heading = ang;
+      drawCurve();
+      drawTopSkate(
+        ctx,
+        px - Math.cos(heading) * 24,
+        py - Math.sin(heading) * 24,
+        heading + 0.14,
+        'L'
+      );
+      drawTopSkate(
+        ctx,
+        px + Math.cos(heading) * 24,
+        py + Math.sin(heading) * 24,
+        heading - 0.18,
+        'R',
+        { highlight: true, brake: true }
+      );
+      drawCOG(ctx, px + Math.cos(heading) * 6, py + Math.sin(heading) * 6);
+      phaseText = 'A 字宽站姿压外侧内刃 · 稳稳拐弯';
+    }
+  }
+
+  // ========== 第 8 课：剪刀步转弯 ==========
   else if (type === 'scissor_turn') {
     if (lockedStepIdx != null) {
       drawGrid(ctx, w, h, 0);

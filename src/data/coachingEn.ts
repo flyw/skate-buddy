@@ -12,11 +12,11 @@ import {
 
 const PREP_COACHING_EN: DualCoachScript = {
   learnerCue:
-    'Sit steady first! Put on knee pads, elbow pads, and skates, then wrist guards and helmet last. Make sure the cuff hugs your ankles tightly!',
+    'Keep skates and wrist guards OFF first! Warm up ankles and wrists for 5 minutes, then sit steady to put on knee/elbow pads, skates, and wrist guards & helmet last!',
   helperCue:
-    'Tighten the laces and top buckle, wiggle the cuff to verify zero ankle wobble, and confirm the wrist-guard splints sit flat against the inner palms.',
+    'Do the 5-minute off-skates warm-up together first, then help tighten laces and top cuff buckles (zero ankle wobble) and verify wrist-guard splints sit flat on inner palms.',
   voiceStart:
-    'Pre-skate prep! Child, sit steady and put on pads and skates. Parent, double-check the top cuff buckle and wrist-guard splints.',
+    'Pre-skate prep! Start with a 5-minute off-skates warm-up first, then put on pads and skates. Parent, check the top cuff buckle and wrist-guard splints.',
 };
 
 const WARMUP_TIMELINE_VOICE_EN: Record<number, string> = {
@@ -94,12 +94,12 @@ const L1_MODULE_COACHING_EN: Record<string, DualCoachScript> = {
 const LESSON_COACHING_EN: Record<number, DualCoachScript> = {
   1: L1_MODULE_COACHING_EN.m1,
   2: {
-    learnerCue: 'Welcome to smooth pavement! Keep a 45-degree V-stance, take tiny steps, and plant each skate solidly.',
+    learnerCue: 'Welcome to smooth pavement! Keep a 45° V-stance for 3 small steps, then bring feet parallel to roll 1–2 seconds with bent knees!',
     helperCue: 'Walk beside the child with hands hovering near the waist or shoulders — never drag them forward by both hands.',
-    voiceStart: 'Hard-ground Penguin Walk! Keep your V-stance, tiny steps, eyes ahead. Parent spot beside them.',
+    voiceStart: 'Hard-ground Penguin Walk & Ready Roll! Take 3 V-steps, roll parallel 1 second, then V-lock!',
     voiceMid: [
-      'Keep toes turned out in a V, not parallel!',
-      'Bend knees slightly and shift weight before lifting each foot.',
+      'Keep toes turned out while stepping; keep knees bent during the parallel roll!',
+      'Open toes back out into a V-stance anytime to lock wheels.',
     ],
   },
   3: {
@@ -112,7 +112,16 @@ const LESSON_COACHING_EN: Record<number, DualCoachScript> = {
     ],
   },
   4: {
-    learnerCue: 'Push sideways-back with your left skate, ride the glide on your right skate, then bring feet together before switching!',
+    learnerCue: 'Master braking first! With a heel brake, sit 80% weight back and lift front toes; without a heel brake, widen feet and squat into an inverted-V plow, or roll onto grass to jog-stop!',
+    helperCue: 'Watch from the side to verify knees bend deeply before braking; never pull them fast — practice calm stops and grass run-outs first.',
+    voiceStart: 'Core Braking Safety! Drop knees low first, then brake smoothly and V-lock once stopped!',
+    voiceMid: [
+      'Bend knees low before braking — never lean backward with straight legs!',
+      'If ever going too fast outdoors, steer calmly onto grass and jog to a stop.',
+    ],
+  },
+  5: {
+    learnerCue: 'Now that you can stop, push sideways-back with your left skate, ride the glide on your right skate, then bring feet together before switching!',
     helperCue: 'Count seconds 5 meters ahead to encourage longer glides after each push.',
     voiceStart: 'Push & Glide! Push sideways-back, ride your gliding skate, and recover feet together!',
     voiceMid: [
@@ -120,28 +129,28 @@ const LESSON_COACHING_EN: Record<number, DualCoachScript> = {
       'Bring the pushing foot back close to your gliding ankle.',
     ],
   },
-  5: {
-    learnerCue: 'Slide your right brake skate half a boot forward, sit 80% weight onto your bent left leg, and lift your right toes!',
-    helperCue: 'Watch from the side to verify the rear knee is deeply bent; start slow before building speed.',
-    voiceStart: 'Heel Brake! Sit weight onto your bent rear leg, advance right skate half a boot, and lift toes to brake.',
-    voiceMid: [
-      'Keep 80% weight on the rear leg! Hands forward, never lean back.',
-      'Drop hips low first, then apply smooth, even heel pressure.',
-    ],
-  },
   6: {
-    learnerCue: 'Alternate strides smoothly, then finish striding 3 meters before the line and drop into your heel brake!',
-    helperCue: 'Stand near the target line as a signal caller, giving early reminders or random "Stop!" cues.',
-    voiceStart: 'Alternating Glide & Random Stop! Eyes on the target line and react fast to stop cues!',
+    learnerCue: 'Alternate strides smoothly, then finish striding 3 meters before the line and drop into your brake!',
+    helperCue: 'Stand near the target line as the "Red-Light" caller, giving early yellow-light warnings or sudden "Red Light!" cues.',
+    voiceStart: 'Alternating Glide & Red-Light Stop! Eyes on the target line and react fast to stop cues!',
     voiceMid: [
-      'Bring feet parallel before extending your brake skate!',
-      'Random stop! Stop! Squat low and press the heel brake!',
+      'Bring feet parallel before starting your brake!',
+      'Red light! Stop! Squat low and brake cleanly!',
       'Switch to a V-stance once stopped so you stay planted.',
     ],
     randomStop: true,
   },
   7: {
-    learnerCue: 'Remember: lead with the foot on the turn side! Left turn means left foot forward in scissor stance, knees leaning left!',
+    learnerCue: 'Safest beginner turn! Open skates wider than shoulders in a bent-knee A-frame; press the outer skate’s inside edge and look into the curve!',
+    helperCue: 'Stand inside the curve to guide their gaze: "Look at me first!" Keep skates wider than shoulders for stability.',
+    voiceStart: 'A-Frame Wide Turns! Widen feet past shoulders, bend knees, and press the outer inside edge to steer!',
+    voiceMid: [
+      'Keep a wide, stable base so skate tips never collide!',
+      'Look where you want to go and bend knees deeper through the turn.',
+    ],
+  },
+  8: {
+    learnerCue: 'Level up to Scissor Turns! Lead with the inside foot (left turn → left foot forward) and lean both knees into the curve!',
     helperCue: 'Stand inside the curve to guide their gaze: "Look at me first, head leads the turn!"',
     voiceStart: 'Scissor Turns! Lead with the inside foot and lean both knees smoothly into the curve!',
     voiceMid: [
@@ -149,7 +158,7 @@ const LESSON_COACHING_EN: Record<number, DualCoachScript> = {
       'Lean knees and hips together into the turn, not just your shoulders.',
     ],
   },
-  8: {
+  9: {
     learnerCue: 'Stack belly button, support knee, and skate in one vertical line, and lift the free foot just 1 cm!',
     helperCue: 'Check from the front or back that the support wheels stay vertical; tighten the cuff if the ankle collapses inward.',
     voiceStart: 'One-Foot Glide! Stack weight over the support skate and lift the other foot just 1 centimeter!',
@@ -158,16 +167,16 @@ const LESSON_COACHING_EN: Record<number, DualCoachScript> = {
       'Hold your support ankle upright — don’t let it cave inward!',
     ],
   },
-  9: {
-    learnerCue: 'Link wide S-turns to shed speed, then widen feet beyond shoulders, squat low, and angle toes in for a plow stop!',
-    helperCue: 'Remind them to open feet wider than shoulders first so skate tips do not bump.',
-    voiceStart: 'S-Turns & Plow Stop! Carve smooth S-turns, then widen feet and angle toes in low to brake!',
+  10: {
+    learnerCue: 'Link wide S-turns to shed speed, then widen feet beyond shoulders, squat low, and angle toes in for a plow stop! Lock skates after stopping on slopes.',
+    helperCue: 'Remind them to open feet wider than shoulders first, and V-lock or T-lock immediately when stopping on gentle slopes.',
+    voiceStart: 'S-Turns, Plow Stop & Slope Lock! Carve smooth S-turns, then widen feet and squat low to brake!',
     voiceMid: [
       'Squat lower for stronger braking friction!',
-      'Open wider than shoulders before turning toes inward.',
+      'On gentle slopes, turn one skate sideways to lock wheels after stopping.',
     ],
   },
-  10: {
+  11: {
     learnerCue: 'Keep 90% weight on the bent front skate gliding straight, and lightly brush the rear skate perpendicular behind your heel!',
     helperCue: 'Check if they spin when braking — if so, tuck the rear skate closer behind the heel with lighter pressure.',
     voiceStart: 'T-Stop! Keep 90% weight on the front skate and lightly brush the rear wheels in a T!',
@@ -176,22 +185,13 @@ const LESSON_COACHING_EN: Record<number, DualCoachScript> = {
       'Keep all four rear wheels touching evenly.',
     ],
   },
-  11: {
-    learnerCue: 'Look at the next cone while weaving; switch to a wide front-back scissor stance with soft knees over cracks!',
-    helperCue: 'Space 4 bottles 2 meters apart and call out "Cracks ahead, scissor stance!" before rough patches.',
-    voiceStart: 'Slalom & Cracks! Look ahead to the next cone, and stagger into scissor stance over seams!',
-    voiceMid: [
-      'Soften knees like shock absorbers over bumps and seams!',
-      'Coast over cracks — never push off on uneven ground.',
-    ],
-  },
   12: {
-    learnerCue: 'Flow smoothly through strides, scissor turns, S-turns, and brakes — relax your shoulders and enjoy the wind!',
-    helperCue: 'Ride alongside in a safe park zone and remind them to scan early for pedestrians and bikes.',
-    voiceStart: 'Graduation Free Skate! Relax your shoulders and link everything you learned!',
+    learnerCue: 'Graduation run! Look at the next cone while weaving, scissor-cross seams with soft knees, and yield to pedestrians on your park ride!',
+    helperCue: 'Set 4 bottles for slalom & crack practice first, then ride alongside in a safe park zone and film their graduation run!',
+    voiceStart: 'Graduation Street Ride! Look ahead through cones, scissor-cross cracks, and link everything you learned!',
     voiceMid: [
-      'Scan ahead for pedestrians and control speed before any slope!',
-      'Parent, give a big cheer — almost graduated!',
+      'Keep knees soft like shock absorbers over bumps and seams!',
+      'Scan ahead for pedestrians and control speed before any slope — almost graduated!',
     ],
   },
 };

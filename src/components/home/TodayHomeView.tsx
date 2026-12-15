@@ -31,6 +31,13 @@ export function TodayHomeView() {
   const lessonDone = state.completedLessons.includes(currentLesson.id);
   const totalModules = lessonModules.length;
   const progressPct = totalModules > 0 ? Math.round((doneDrills.length / totalModules) * 100) : 0;
+  const totalEstMinutes =
+    5 +
+    lessonModules.reduce((acc, m) => acc + m.durationMin, 0) +
+    (currentLesson.gameDrill?.durationMin || 0) +
+    5;
+  const approxDurationLabel =
+    locale === 'en' ? `~${totalEstMinutes} min` : `约 ${totalEstMinutes} 分钟`;
 
   const safetyCount = state.safetyChecks.length;
   const safetyAllDone = safetyCount === safetyItems.length;
@@ -113,7 +120,7 @@ export function TodayHomeView() {
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-300">
-                <Clock className="w-3.5 h-3.5" /> {t.home.approx35}
+                <Clock className="w-3.5 h-3.5" /> {approxDurationLabel}
               </span>
             )}
           </div>

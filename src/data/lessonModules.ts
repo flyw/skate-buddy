@@ -76,7 +76,7 @@ export function getLessonModules(
       title: drill.title,
       detail: drill.detail,
       durationMin: meta.durationMin,
-      animType: lesson.animType,
+      animType: drill.animType ?? lesson.animType,
       caption: meta.coachTip || lesson.animCaption,
       checkpoints,
     };

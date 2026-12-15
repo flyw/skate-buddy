@@ -24,6 +24,7 @@ import type { TimerPhase, TrainingStep } from '../../types/skating';
 import { triggerHaptic } from '../../utils/audio';
 import { BottomSheet } from '../ui/BottomSheet';
 import { StepCooldown } from './StepCooldown';
+import { StepGame } from './StepGame';
 import { StepLearn } from './StepLearn';
 import { StepPrep } from './StepPrep';
 import { StepReview } from './StepReview';
@@ -81,6 +82,7 @@ export function GuidedSessionView() {
   } = useTimerStore();
 
   const [safetyWarnOpen, setSafetyWarnOpen] = useState(false);
+  const [criteriaWarnOpen, setCriteriaWarnOpen] = useState(false);
   const [kidTimerOpen, setKidTimerOpen] = useState(false);
   const [coachSheetOpen, setCoachSheetOpen] = useState(false);
   const scrollRef = useRef<HTMLElement | null>(null);
@@ -94,12 +96,14 @@ export function GuidedSessionView() {
   const steps: { id: TrainingStep; label: string }[] = [
     { id: 'prep', label: t.session.steps.prep },
     { id: 'learn', label: t.session.steps.learn },
+    { id: 'game', label: t.session.steps.game },
     { id: 'cooldown', label: t.session.steps.cooldown },
     { id: 'review', label: t.session.steps.review },
   ];
 
   const currentIdx = steps.findIndex((s) => s.id === trainingStep);
   const isLessonDone = state.completedLessons.includes(currentLesson.id);
+  const doneCriteria = state.completedCriteria[currentLesson.id] || [];
   const hasNextLesson = currentLesson.id < lessons.length;
 
   const totalModules = lessonModules.length;
@@ -117,9 +121,11 @@ export function GuidedSessionView() {
       ? 5
       : trainingStep === 'cooldown'
         ? 5
-        : trainingStep === 'learn' && activeModule
-          ? activeModule.durationMin
-          : null;
+        : trainingStep === 'game'
+          ? currentLesson.gameDrill?.durationMin || 3
+          : trainingStep === 'learn' && activeModule
+            ? activeModule.durationMin
+            : null;
 
   const startRecommendedTimer = () => {
     triggerHaptic(10);
@@ -129,6 +135,13 @@ export function GuidedSessionView() {
     }
     if (trainingStep === 'cooldown') {
       startTimerPhase('cooldown');
+      return;
+    }
+    if (trainingStep === 'game' && currentLesson.gameDrill) {
+      startCustomTimer(
+        currentLesson.gameDrill.title,
+        (currentLesson.gameDrill.durationMin || 3) * 60
+      );
       return;
     }
     if (trainingStep === 'learn' && activeModule) {
@@ -278,8 +291,8 @@ export function GuidedSessionView() {
             </div>
           </div>
 
-          {/* 4-Step Segmented Progress Bar */}
-          <div className="grid grid-cols-4 gap-1.5">
+          {/* 5-Step Segmented Progress Bar */}
+          <div className="grid grid-cols-5 gap-1.5">
             {steps.map((s, idx) => {
               const active = idx === currentIdx;
               const passed = idx < currentIdx;
@@ -342,6 +355,7 @@ export function GuidedSessionView() {
       >
         {trainingStep === 'prep' && <StepPrep />}
         {trainingStep === 'learn' && <StepLearn />}
+        {trainingStep === 'game' && <StepGame />}
         {trainingStep === 'cooldown' && <StepCooldown />}
         {trainingStep === 'review' && <StepReview />}
       </main>
@@ -389,9 +403,10 @@ export function GuidedSessionView() {
                   (hasNextModule
                     ? `${isCurrentModuleDone ? t.session.nextModule : t.session.completeAndNext} (${activeModuleIdx + 1}/${totalModules})`
                     : isCurrentModuleDone
-                      ? t.session.nextToCooldown
-                      : t.session.completeAndStretch)}
-                {currentIdx === 2 && t.session.nextToReview}
+                      ? t.session.nextToGame
+                      : t.session.completeAndGame)}
+                {currentIdx === 2 && t.session.gameToCooldown}
+                {currentIdx === 3 && t.session.nextToReview}
               </span>
               <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
@@ -399,7 +414,17 @@ export function GuidedSessionView() {
             <div className="flex-1 flex items-center gap-2 min-w-0">
               <button
                 type="button"
-                onClick={toggleCompleteLesson}
+                onClick={() => {
+                  if (
+                    !isLessonDone &&
+                    currentLesson.passCriteria.length > 0 &&
+                    doneCriteria.length < currentLesson.passCriteria.length
+                  ) {
+                    setCriteriaWarnOpen(true);
+                    return;
+                  }
+                  toggleCompleteLesson();
+                }}
                 className={`flex-1 h-12 rounded-2xl text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-1.5 active:scale-[0.97] transition truncate px-3 ${
                   isLessonDone
                     ? 'bg-emerald-600 shadow-emerald-500/20'
@@ -458,6 +483,43 @@ export function GuidedSessionView() {
               className="flex-1 h-11 rounded-2xl bg-indigo-600 text-white text-xs font-extrabold"
             >
               {locale === 'en' ? 'Already Ready, Continue' : '已穿戴好，继续'}
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* Soft Pass-Criteria Confirmation Sheet */}
+      <BottomSheet
+        open={criteriaWarnOpen}
+        onClose={() => setCriteriaWarnOpen(false)}
+        title={locale === 'en' ? 'Pass Criteria Reminder' : '通关自测提醒'}
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-amber-50 text-amber-900 text-xs leading-relaxed">
+            <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              {locale === 'en'
+                ? `${currentLesson.passCriteria.length - doneCriteria.length} pass criteria are still unchecked. Practicing until steady makes the next stage much safer!`
+                : `还有 ${currentLesson.passCriteria.length - doneCriteria.length} 项通关自测尚未勾选，建议练稳再过关，后续进阶更安全！`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCriteriaWarnOpen(false)}
+              className="flex-1 h-11 rounded-2xl bg-slate-100 text-slate-800 text-xs font-bold"
+            >
+              {locale === 'en' ? 'Go Back & Check' : '返回核对自测'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCriteriaWarnOpen(false);
+                toggleCompleteLesson();
+              }}
+              className="flex-1 h-11 rounded-2xl bg-indigo-600 text-white text-xs font-extrabold"
+            >
+              {locale === 'en' ? 'Mark Passed Anyway' : '确认标记通关'}
             </button>
           </div>
         </div>

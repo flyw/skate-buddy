@@ -600,5 +600,59 @@ export function evaluateCheckpoint(
         framingHint: null,
       };
     }
+
+    case 'ready_roll_parallel': {
+      const spreadX = lAnkle && rAnkle ? Math.abs(lAnkle.x - rAnkle.x) : 0;
+      const matched =
+        kneeAngle >= 110 && kneeAngle <= 162 && leanDeg >= 4 && leanDeg <= 34 && spreadX < 0.18;
+      return {
+        matched,
+        hint: matched
+          ? isEn
+            ? 'Smooth parallel Ready Roll! Keep knees bent!'
+            : '双脚平行滑行（Ready Roll）很稳！保持屈膝！'
+          : isEn
+            ? 'Bring skates parallel hip-width apart and bend knees over toes'
+            : '双脚平行并拢约与髋同宽，膝盖弯曲挡住鞋尖',
+        framingHint: null,
+      };
+    }
+
+    case 'a_frame_turn_lean': {
+      const spreadX = lAnkle && rAnkle ? Math.abs(lAnkle.x - rAnkle.x) : 0;
+      const matched =
+        kneeAngle <= 156 && leanDeg >= 5 && (spreadX > 0.13 || kneeAngle <= 148);
+      return {
+        matched,
+        hint: matched
+          ? isEn
+            ? 'Great wide A-frame turn! Press that outer inside edge!'
+            : 'A 字宽站姿转弯标准！压住外侧脚内刃画弧！'
+          : isEn
+            ? 'Widen skates past shoulders, bend knees, and lean gently into the turn'
+            : '双脚分开略宽于肩，深屈膝并向弯道内侧倾斜重心',
+        framingHint: null,
+      };
+    }
+
+    case 'grass_jog_stop': {
+      const ankleDiff = lAnkle && rAnkle ? Math.abs(lAnkle.y - rAnkle.y) : 0;
+      const staggerX = lAnkle && rAnkle ? Math.abs(lAnkle.x - rAnkle.x) : 0;
+      const matched =
+        kneeAngle <= 158 &&
+        leanDeg >= 5 &&
+        (ankleDiff > 0.015 || staggerX > 0.04 || kneeAngle <= 148);
+      return {
+        matched,
+        hint: matched
+          ? isEn
+            ? 'Great low grass jog-stop! Keep knees soft!'
+            : '草地小碎步跑停很稳！保持低重心缓冲！'
+          : isEn
+            ? 'Keep knees bent and lean slightly forward while taking quick light steps'
+            : '保持屈膝微前倾，踩入草地用小碎步缓冲停下',
+        framingHint: null,
+      };
+    }
   }
 }

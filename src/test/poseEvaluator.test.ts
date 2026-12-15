@@ -112,6 +112,26 @@ describe('poseEvaluator', () => {
     expect(evaluateCheckpoint('t_stop_stance', tStopLm, 'zh').matched).toBe(true);
   });
 
+  it('evaluates ready_roll_parallel, a_frame_turn_lean, and grass_jog_stop rules', () => {
+    const readyRollLm = makeLandmarks({
+      27: { x: 0.46, y: 0.88, z: 0, visibility: 0.95 },
+      28: { x: 0.54, y: 0.88, z: 0, visibility: 0.95 },
+    });
+    expect(evaluateCheckpoint('ready_roll_parallel', readyRollLm, 'en').matched).toBe(true);
+
+    const aFrameLm = makeLandmarks({
+      27: { x: 0.36, y: 0.88, z: 0, visibility: 0.95 },
+      28: { x: 0.62, y: 0.88, z: 0, visibility: 0.95 },
+    });
+    expect(evaluateCheckpoint('a_frame_turn_lean', aFrameLm, 'zh').matched).toBe(true);
+
+    const grassStopLm = makeLandmarks({
+      27: { x: 0.45, y: 0.88, z: 0, visibility: 0.95 },
+      28: { x: 0.54, y: 0.84, z: 0, visibility: 0.95 },
+    });
+    expect(evaluateCheckpoint('grass_jog_stop', grassStopLm, 'en').matched).toBe(true);
+  });
+
   it('HoldToPassTracker accumulates hold time and decays gently on brief wobble', () => {
     const tracker = new HoldToPassTracker(1000);
     expect(tracker.update(true, 1000)).toEqual({ progress: 0, passed: false });

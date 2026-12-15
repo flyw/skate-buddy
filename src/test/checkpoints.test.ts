@@ -40,6 +40,36 @@ describe('micro-step checkpoints & drill meta', () => {
           });
         });
       }
+
+      // Every lesson has a parent-child gameDrill & dryLandDrill; Lessons 2-12 have a reviewDrill
+      lessons.forEach((lesson) => {
+        expect(lesson.gameDrill).toBeDefined();
+        expect(lesson.gameDrill?.durationMin).toBeGreaterThanOrEqual(2);
+        expect(lesson.dryLandDrill).toBeDefined();
+        expect(lesson.dryLandDrill?.durationSec).toBeGreaterThanOrEqual(30);
+        if (lesson.id >= 2) {
+          expect(lesson.reviewDrill).toBeDefined();
+          expect(lesson.reviewDrill?.fromLessonId).toBeGreaterThanOrEqual(1);
+        }
+      });
+
+      // Dedicated animations wired for Ready Roll (L2-3), Grass Stop (L4-3), A-Frame Turn (L7)
+      expect(lessons[1].drills[2].animType).toBe('ready_roll');
+      expect(lessons[3].drills[2].animType).toBe('grass_stop');
+      expect(lessons[6].animType).toBe('a_frame_turn');
+
+      // No-heel-brake Lesson 4 branch also has 3 unique checkpoints per drill
+      const noBrakeLessons = getLessons(locale, false);
+      const l4NoBrake = noBrakeLessons.find((l) => l.id === 4)!;
+      expect(l4NoBrake.animType).toBe('s_plow');
+      expect(l4NoBrake.drills[2].animType).toBe('grass_stop');
+      l4NoBrake.drills.forEach((drill, idx) => {
+        expect(drill.id).toContain('-nb');
+        const cps = getModuleCheckpoints(l4NoBrake, idx, locale);
+        expect(cps).toHaveLength(3);
+        const uniqueTitles = new Set(cps.map((c) => c.title));
+        expect(uniqueTitles.size).toBe(3);
+      });
     });
   });
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronRight, MapPin, Play } from 'lucide-react';
+import { Check, ChevronRight, MapPin, Play, ShieldAlert } from 'lucide-react';
 import { useSkatingStore } from '../../store/useSkatingStore';
 import { BottomSheet } from '../ui/BottomSheet';
 
@@ -12,6 +12,11 @@ export function CurriculumView() {
 
   const previewLesson = lessons.find((l) => l.id === previewLessonId) || null;
   const previewDoneDrills = previewLesson ? state.completedDrills[previewLesson.id] || [] : [];
+  const missingPrereqs = previewLesson
+    ? (previewLesson.requiredLessonIds || []).filter(
+        (reqId) => !state.completedLessons.includes(reqId)
+      )
+    : [];
 
   return (
     <div className="space-y-4">
@@ -132,6 +137,39 @@ export function CurriculumView() {
         {previewLesson && (
           <div className="space-y-4">
             <p className="text-xs text-slate-600 leading-relaxed">{previewLesson.subtitle}</p>
+
+            {missingPrereqs.length > 0 && (
+              <div
+                data-testid="prereq-warning"
+                className="p-3 rounded-2xl bg-amber-50 border border-amber-200 space-y-2"
+              >
+                <div className="flex items-start gap-2 text-xs text-amber-900 leading-relaxed">
+                  <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    {locale === 'en'
+                      ? `Recommended prerequisite not yet passed: ${missingPrereqs
+                          .map((id) => `Lesson ${id}`)
+                          .join(', ')}. Mastering safe falling and braking first makes this lesson much safer!`
+                      : `建议先通关前置安全课（${missingPrereqs
+                          .map((id) => `第 ${id} 课`)
+                          .join('、')}），掌握防摔与刹车后再练本课更安全！`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstMissing = missingPrereqs[0];
+                    setPreviewLessonId(null);
+                    selectLesson(firstMissing, true, 'prep');
+                  }}
+                  className="h-8 px-3 rounded-xl bg-amber-600 text-white text-[11px] font-extrabold active:scale-95 transition"
+                >
+                  {locale === 'en'
+                    ? `Go to Lesson ${missingPrereqs[0]} First`
+                    : `先去学第 ${missingPrereqs[0]} 课`}
+                </button>
+              </div>
+            )}
 
             <div className="bg-slate-50 rounded-2xl divide-y divide-slate-200/60 overflow-hidden">
               {previewLesson.drills.map((d, idx) => {

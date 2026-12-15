@@ -1,5 +1,17 @@
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronRight, ExternalLink, Flame, MapPin, Play, ShieldCheck, WifiOff } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  Flame,
+  Footprints,
+  History,
+  MapPin,
+  Play,
+  ShieldCheck,
+  WifiOff,
+} from 'lucide-react';
 import { getOfflineWarmupCards } from '../../data/offlineGuides';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useProgressStore } from '../../store/ProgressContext';
@@ -20,8 +32,10 @@ export function StepPrep() {
     toggleSafety,
     checkAllSafety,
     toggleL1Gear,
+    setHasHeelBrake,
+    toggleRecall,
   } = useProgressStore();
-  const { startTimerPhase } = useTimerStore();
+  const { startTimerPhase, startCustomTimer } = useTimerStore();
 
   const [warmupSheetOpen, setWarmupSheetOpen] = useState(false);
   const [safetyExpanded, setSafetyExpanded] = useState(false);
@@ -30,6 +44,8 @@ export function StepPrep() {
   const offlineWarmup = getOfflineWarmupCards(locale);
   const allSafetyChecked = state.safetyChecks.length === safetyItems.length;
   const allL1GearChecked = state.l1GearChecks.length === l1GearChecks.length;
+  const hasHeelBrake = state.hasHeelBrake ?? true;
+  const recallDone = Boolean(state.completedRecalls?.[currentLesson.id]);
 
   return (
     <div className="space-y-5 animate-pop">
@@ -49,10 +65,84 @@ export function StepPrep() {
         </div>
       </section>
 
-      {/* Daily Safety Checklist (collapses automatically once all checked) */}
-      <section className="space-y-2">
+      {/* Step 1: Off-Skates Warm-up FIRST (before lacing skates & wrist guards) */}
+      <section data-testid="prep-warmup-section" className="space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-xs font-bold text-rose-600 uppercase tracking-wider">
+            {locale === 'en' ? '1. Off-Skates Warmup (5 min)' : '1. 先脱鞋热身（5 分钟）'}
+          </h3>
+          <span className="text-[11px] font-bold text-slate-500">
+            {locale === 'en' ? 'Skates & wrist guards OFF' : '不穿鞋、不戴护腕进行'}
+          </span>
+        </div>
+
+        <div className="app-card p-3.5 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setWarmupSheetOpen(true)}
+            className="flex-1 min-w-0 flex items-center gap-3 text-left active:opacity-80 transition"
+          >
+            <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <Flame className="w-5 h-5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-extrabold text-slate-900 truncate">
+                {t.prep.warmupVideoTitle}
+              </div>
+              <div className="text-xs text-slate-600 mt-0.5 truncate">{t.prep.warmupVideoSub}</div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => startTimerPhase('warmup')}
+            className="shrink-0 h-9 px-3 rounded-xl bg-slate-900 text-white text-xs font-extrabold inline-flex items-center gap-1 active:scale-95 transition"
+          >
+            <Play className="w-3 h-3 fill-current" />
+            <span>{t.session.standby.prepBtn}</span>
+          </button>
+        </div>
+
+        {/* Per-lesson Dry-Land Mimic Drill */}
+        {currentLesson.dryLandDrill && (
+          <div
+            data-testid="dryland-drill-card"
+            className="app-card p-3.5 bg-rose-50/50 border border-rose-200/80 flex items-center gap-3"
+          >
+            <div className="w-9 h-9 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0">
+              <Footprints className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="text-xs font-extrabold text-rose-950 truncate">
+                {currentLesson.dryLandDrill.title}
+              </div>
+              <p className="text-[11px] text-slate-700 leading-relaxed">
+                {currentLesson.dryLandDrill.cue}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                startCustomTimer(
+                  currentLesson.dryLandDrill!.title,
+                  currentLesson.dryLandDrill!.durationSec
+                )
+              }
+              className="shrink-0 h-8 px-2.5 rounded-xl bg-rose-600 text-white text-[11px] font-extrabold inline-flex items-center gap-1 active:scale-95 transition"
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>{currentLesson.dryLandDrill.durationSec}s</span>
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Step 2: Put On Gear & Daily Safety Checklist */}
+      <section data-testid="prep-safety-section" className="space-y-2">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+            {locale === 'en' ? '2. ' : '2. '}
             {t.prep.safetyTitle} ({state.safetyChecks.length}/{safetyItems.length})
           </h3>
           {!allSafetyChecked && (
@@ -186,21 +276,91 @@ export function StepPrep() {
         </section>
       )}
 
-      {/* Inline Warmup Video & Offline Cards (no longer exits session) */}
-      <button
-        type="button"
-        onClick={() => setWarmupSheetOpen(true)}
-        className="w-full app-card p-4 flex items-center gap-3.5 text-left active:scale-[0.98] transition"
-      >
-        <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-          <Flame className="w-5 h-5" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-extrabold text-slate-900">{t.prep.warmupVideoTitle}</div>
-          <div className="text-xs text-slate-600 mt-0.5">{t.prep.warmupVideoSub}</div>
-        </div>
-        <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-      </button>
+      {/* Lesson 4 Exclusive: Heel-Brake vs No-Brake Skate Mode Switch */}
+      {currentLesson.id === 4 && (
+        <section data-testid="heel-brake-toggle" className="app-card p-3.5 space-y-2.5">
+          <div className="text-xs font-extrabold text-slate-800">
+            {locale === 'en' ? 'Skate Brake Setup (Adapts Lesson 4)' : '轮滑鞋刹车配置（自动适配第 4 课动作）'}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100">
+            <button
+              type="button"
+              onClick={() => setHasHeelBrake(true)}
+              className={`py-2 px-2.5 rounded-lg text-xs font-extrabold transition ${
+                hasHeelBrake ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500'
+              }`}
+            >
+              {locale === 'en' ? 'With Heel Brake' : '带后跟刹车块'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setHasHeelBrake(false)}
+              className={`py-2 px-2.5 rounded-lg text-xs font-extrabold transition ${
+                !hasHeelBrake ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500'
+              }`}
+            >
+              {locale === 'en' ? 'No Heel Brake' : '无刹车块（平花鞋）'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Step 3: 2-Min Previous-Lesson Recall Card (Lessons 2-12) */}
+      {currentLesson.reviewDrill && (
+        <section data-testid="review-drill-card" className="space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <h3 className="text-xs font-bold text-indigo-600 uppercase tracking-wider">
+              {locale === 'en' ? '3. 2-Min Previous Lesson Recall' : '3. 旧课 2 分钟唤醒'}
+            </h3>
+            <span className="text-[11px] font-bold text-slate-500">
+              {locale === 'en'
+                ? `From Lesson ${currentLesson.reviewDrill.fromLessonId}`
+                : `衔接第 ${currentLesson.reviewDrill.fromLessonId} 课`}
+            </span>
+          </div>
+          <div
+            className={`app-card p-3.5 flex items-start gap-3 transition ${
+              recallDone ? 'bg-emerald-50/70 border border-emerald-200' : ''
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => toggleRecall(currentLesson.id)}
+              className="flex-1 min-w-0 flex items-start gap-3 text-left"
+            >
+              <span
+                className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition ${
+                  recallDone
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-indigo-100 text-indigo-600'
+                }`}
+              >
+                {recallDone ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : <History className="w-3.5 h-3.5" />}
+              </span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div
+                  className={`text-sm font-extrabold ${
+                    recallDone ? 'text-emerald-900 line-through' : 'text-slate-900'
+                  }`}
+                >
+                  {currentLesson.reviewDrill.title}
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {currentLesson.reviewDrill.detail}
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => startCustomTimer(currentLesson.reviewDrill!.title, 120)}
+              className="shrink-0 h-8 px-2.5 rounded-xl bg-indigo-600 text-white text-[11px] font-extrabold inline-flex items-center gap-1 active:scale-95 transition"
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>2:00</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       <BottomSheet
         open={warmupSheetOpen}

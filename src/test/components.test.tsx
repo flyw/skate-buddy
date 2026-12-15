@@ -165,7 +165,7 @@ describe('UI components & key user flows', () => {
       );
     }
     renderWithStore(<Probe />);
-    fireEvent.click(screen.getByText(/Penguin Walk|硬地适应与企鹅步/));
+    fireEvent.click(screen.getByText(/Penguin Walk|硬地企鹅步/));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByTestId('session')).toHaveTextContent('false');
     fireEvent.click(screen.getByText(/Start This Lesson|开始学习本课/));
@@ -316,5 +316,122 @@ describe('UI components & key user flows', () => {
 
     fireEvent.click(screen.getByTestId('step-pill-1'));
     expect(screen.getByTestId('active-step-card')).toHaveTextContent(/Step 2\/4|第 2\/4 步/);
+  });
+
+  it('StepPrep renders Off-Skates Warmup + Dry-Land Mimic before Safety Gear Check and persists Recall on L2+', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_STATE, onboardingDone: true, currentLessonId: 2 })
+    );
+    function Probe() {
+      const { state } = useProgressStore();
+      return (
+        <div>
+          <span data-testid="recall-done">{String(Boolean(state.completedRecalls?.[2]))}</span>
+          <StepPrep />
+        </div>
+      );
+    }
+    renderWithStore(<Probe />);
+
+    const warmup = screen.getByTestId('prep-warmup-section');
+    const dryLand = screen.getByTestId('dryland-drill-card');
+    const safety = screen.getByTestId('prep-safety-section');
+    const recall = screen.getByTestId('review-drill-card');
+
+    expect(warmup).toContainElement(dryLand);
+    expect(
+      warmup.compareDocumentPosition(safety) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(recall).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(/Quick Recall|旧课唤醒/));
+    expect(screen.getByTestId('recall-done')).toHaveTextContent('true');
+  });
+
+  it('GuidedSessionView renders 5-step flow and StepGame when entering game step', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_STATE, onboardingDone: true, currentLessonId: 1 })
+    );
+    function Probe() {
+      const { openSession } = useProgressStore();
+      return (
+        <div>
+          <button type="button" onClick={() => openSession('game')}>
+            go-game
+          </button>
+          <GuidedSessionView />
+        </div>
+      );
+    }
+    renderWithStore(<Probe />);
+    fireEvent.click(screen.getByText('go-game'));
+    expect(screen.getByTestId('step-game-root')).toBeInTheDocument();
+    expect(screen.getByText(/Simon Says on Grass|草地西蒙说/)).toBeInTheDocument();
+  });
+
+  it('StepPrep L4 toggles between Heel Brake and No-Heel-Brake Plow Stop', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_STATE, onboardingDone: true, currentLessonId: 4 })
+    );
+    function Probe() {
+      const { currentLesson } = useProgressStore();
+      return (
+        <div>
+          <span data-testid="l4-title">{currentLesson.title}</span>
+          <StepPrep />
+        </div>
+      );
+    }
+    renderWithStore(<Probe />);
+    expect(screen.getByTestId('l4-title')).toHaveTextContent(/Heel Brake|后跟刹/);
+    fireEvent.click(screen.getByText(/No Heel Brake|无刹车块/));
+    expect(screen.getByTestId('l4-title')).toHaveTextContent(/Plow Stop|犁式/);
+  });
+
+  it('CurriculumView shows soft prerequisite warning when previewing Lesson 5 without L1/L4', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_STATE, onboardingDone: true, currentLessonId: 1, completedLessons: [] })
+    );
+    renderWithStore(<CurriculumView />);
+    fireEvent.click(screen.getByText(/Push & Glide|蹬地滑行/));
+    expect(screen.getByTestId('prereq-warning')).toBeInTheDocument();
+    expect(screen.getByText(/Go to Lesson 1 First|先去学第 1 课/)).toBeInTheDocument();
+  });
+
+  it('GuidedSessionView opens soft pass-criteria reminder when criteria are unchecked', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_STATE, onboardingDone: true, currentLessonId: 1 })
+    );
+    function Probe() {
+      const { openSession } = useProgressStore();
+      return (
+        <div>
+          <button type="button" onClick={() => openSession('review')}>
+            go-review
+          </button>
+          <GuidedSessionView />
+        </div>
+      );
+    }
+    renderWithStore(<Probe />);
+    fireEvent.click(screen.getByText('go-review'));
+    fireEvent.click(screen.getByText(/Mark Passed|标记本课过关/));
+    expect(screen.getByText(/Pass Criteria Reminder|通关自测提醒/)).toBeInTheDocument();
+  });
+
+  it('StepLearn opens Parent-Child Game BottomSheet', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_STATE, onboardingDone: true, currentLessonId: 1 })
+    );
+    renderWithStore(<StepLearn />);
+    fireEvent.click(screen.getByTestId('game-pill-btn'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText(/Simon Says on Grass|草地西蒙说/)).toBeInTheDocument();
   });
 });

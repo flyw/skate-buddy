@@ -31,6 +31,9 @@ export const DEFAULT_STATE: SkatingState = {
   childProfile: { name: '', avatar: '🐧' },
   earnedBadges: [],
   poseSummaries: {},
+  hasHeelBrake: true,
+  completedRecalls: {},
+  completedGames: {},
 };
 
 export function loadInitialState(todayKey = getTodayKey()): SkatingState {
@@ -52,6 +55,9 @@ export function loadInitialState(todayKey = getTodayKey()): SkatingState {
       earnedBadges: parsed.earnedBadges || [],
       poseSummaries: parsed.poseSummaries || {},
       childProfile: { ...DEFAULT_STATE.childProfile!, ...(parsed.childProfile || {}) },
+      hasHeelBrake: parsed.hasHeelBrake ?? true,
+      completedRecalls: parsed.completedRecalls || {},
+      completedGames: parsed.completedGames || {},
     };
 
     // Reset daily safety checklist when crossing into a new day
@@ -118,6 +124,9 @@ export function parseImportedProgress(raw: string): SkatingState | null {
       earnedBadges: Array.isArray(candidate.earnedBadges) ? candidate.earnedBadges : [],
       poseSummaries: candidate.poseSummaries || {},
       childProfile: { ...DEFAULT_STATE.childProfile!, ...(candidate.childProfile || {}) },
+      hasHeelBrake: candidate.hasHeelBrake ?? true,
+      completedRecalls: candidate.completedRecalls || {},
+      completedGames: candidate.completedGames || {},
       onboardingDone: true,
     };
   } catch {

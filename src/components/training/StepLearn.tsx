@@ -6,6 +6,8 @@ import {
   Check,
   CheckCircle2,
   ExternalLink,
+  Gamepad2,
+  Play,
   RotateCcw,
   Sparkles,
   WifiOff,
@@ -49,10 +51,12 @@ export function StepLearn() {
     showToast,
   } = useProgressStore();
   const { speakCoachLine } = useCoachVoiceStore();
-  const { holdTimerSec, isHoldRunning, toggleHoldTimer, resetHoldTimer } = useTimerStore();
+  const { holdTimerSec, isHoldRunning, toggleHoldTimer, resetHoldTimer, startCustomTimer } =
+    useTimerStore();
 
   const [lockedStepIdx, setLockedStepIdx] = useState<number | null>(null);
   const [cuesSheetOpen, setCuesSheetOpen] = useState(false);
+  const [gameSheetOpen, setGameSheetOpen] = useState(false);
   const isOnline = useOnlineStatus();
 
   const mod = activeModule || lessonModules[0];
@@ -348,6 +352,17 @@ export function StepLearn() {
               {t.learn.autoLoop}
             </button>
           )}
+          {currentLesson.gameDrill && (
+            <button
+              type="button"
+              data-testid="game-pill-btn"
+              onClick={() => setGameSheetOpen(true)}
+              className="h-8 px-2.5 rounded-full bg-emerald-50 text-emerald-800 text-[11px] font-extrabold inline-flex items-center gap-1 active:scale-95"
+            >
+              <Gamepad2 className="w-3 h-3" />
+              <span>{locale === 'en' ? 'Game' : '游戏'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setCuesSheetOpen(true)}
@@ -512,6 +527,34 @@ export function StepLearn() {
         )}
 
         <DualCoachCard title={t.learn.coachTitle} script={coachScript} />
+
+        {currentLesson.gameDrill && activeModuleIdx === lessonModules.length - 1 && (
+          <button
+            type="button"
+            onClick={() => setGameSheetOpen(true)}
+            className="w-full app-card p-3 bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-2 text-left active:scale-[0.99] transition"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                <Gamepad2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-emerald-950 truncate">
+                  {locale === 'en' ? 'Wrap-Up Game: ' : '巩固亲子游戏：'}
+                  {currentLesson.gameDrill.title}
+                </div>
+                <div className="text-[11px] text-emerald-800 truncate">
+                  {locale === 'en'
+                    ? `${currentLesson.gameDrill.durationMin}m fun drill before stretching`
+                    : `练完动作玩 ${currentLesson.gameDrill.durationMin} 分钟游戏巩固再去拉伸`}
+                </div>
+              </div>
+            </div>
+            <span className="shrink-0 px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-extrabold">
+              {locale === 'en' ? 'Play' : '看看玩法'}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Cues & Common Mistakes BottomSheet */}
@@ -563,6 +606,55 @@ export function StepLearn() {
           </div>
         </div>
       </BottomSheet>
+
+      {/* Parent-Child Fun Game BottomSheet */}
+      {currentLesson.gameDrill && (
+        <BottomSheet
+          open={gameSheetOpen}
+          onClose={() => setGameSheetOpen(false)}
+          title={currentLesson.gameDrill.title}
+          subtitle={
+            locale === 'en'
+              ? `Parent-Child Application Game · ${currentLesson.gameDrill.durationMin} min`
+              : `亲子趣味应用游戏 · 建议 ${currentLesson.gameDrill.durationMin} 分钟`
+          }
+        >
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+              <div className="text-xs font-extrabold text-emerald-900">
+                {locale === 'en' ? 'How to Play' : '游戏玩法'}
+              </div>
+              <p className="text-xs text-slate-800 leading-relaxed">
+                {currentLesson.gameDrill.rules}
+              </p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-1.5">
+              <div className="text-xs font-extrabold text-indigo-900">
+                {locale === 'en' ? 'Parent Role' : '家长配合'}
+              </div>
+              <p className="text-xs text-slate-800 leading-relaxed">
+                {currentLesson.gameDrill.parentRole}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const g = currentLesson.gameDrill!;
+                startCustomTimer(g.title, g.durationMin * 60);
+                setGameSheetOpen(false);
+              }}
+              className="w-full h-11 rounded-2xl bg-slate-900 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>
+                {locale === 'en'
+                  ? `Start ${currentLesson.gameDrill.durationMin}:00 Game Timer`
+                  : `开始 ${currentLesson.gameDrill.durationMin}:00 游戏计时`}
+              </span>
+            </button>
+          </div>
+        </BottomSheet>
+      )}
 
       {/* Full-Screen Zero-Scroll AI Camera Viewfinder Modal */}
       {learnStageMode === 'ai' && (

@@ -50,7 +50,7 @@ interface HashRoute {
 }
 
 const VALID_TABS: NavTab[] = ['train', 'curriculum', 'toolkit', 'profile'];
-const VALID_STEPS: TrainingStep[] = ['prep', 'learn', 'cooldown', 'review'];
+const VALID_STEPS: TrainingStep[] = ['prep', 'learn', 'game', 'cooldown', 'review'];
 
 function parseHashRoute(): HashRoute | null {
   if (typeof window === 'undefined') return null;
@@ -152,6 +152,9 @@ export interface ProgressContextValue {
   markCheckpointPassed: (moduleKey: string, checkpointId: string) => void;
   savePoseSummary: (summary: PoseSessionSummary) => void;
   updateChildProfile: (profile: ChildProfile) => void;
+  setHasHeelBrake: (value: boolean) => void;
+  toggleRecall: (lessonId: number) => void;
+  toggleGameDone: (lessonId: number) => void;
   importProgressState: (raw: string) => boolean;
   patchState: (updater: (prev: SkatingState) => SkatingState) => void;
 
@@ -190,8 +193,9 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   stateRef.current = state;
 
   const locale: Locale = state.locale || 'en';
+  const hasHeelBrake = state.hasHeelBrake ?? true;
   const t = useMemo(() => getUiText(locale), [locale]);
-  const lessons = useMemo(() => getLessons(locale), [locale]);
+  const lessons = useMemo(() => getLessons(locale, hasHeelBrake), [locale, hasHeelBrake]);
   const l1Modules = useMemo(() => getL1Modules(locale), [locale]);
   const safetyItems = useMemo(() => getSafetyItems(locale), [locale]);
   const l1GearChecks = useMemo(() => getL1GearChecks(locale), [locale]);
@@ -605,6 +609,36 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const setHasHeelBrake = useCallback((value: boolean) => {
+    triggerHaptic(10);
+    setState((prev) => ({
+      ...prev,
+      hasHeelBrake: value,
+    }));
+  }, []);
+
+  const toggleRecall = useCallback((lessonId: number) => {
+    triggerHaptic(12);
+    setState((prev) => ({
+      ...prev,
+      completedRecalls: {
+        ...(prev.completedRecalls || {}),
+        [lessonId]: !prev.completedRecalls?.[lessonId],
+      },
+    }));
+  }, []);
+
+  const toggleGameDone = useCallback((lessonId: number) => {
+    triggerHaptic(15);
+    setState((prev) => ({
+      ...prev,
+      completedGames: {
+        ...(prev.completedGames || {}),
+        [lessonId]: !prev.completedGames?.[lessonId],
+      },
+    }));
+  }, []);
+
   const importProgressState = useCallback(
     (raw: string): boolean => {
       const parsed = parseImportedProgress(raw);
@@ -678,6 +712,9 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       markCheckpointPassed,
       savePoseSummary,
       updateChildProfile,
+      setHasHeelBrake,
+      toggleRecall,
+      toggleGameDone,
       importProgressState,
       patchState,
       celebrationBadge,
@@ -733,6 +770,9 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       markCheckpointPassed,
       savePoseSummary,
       updateChildProfile,
+      setHasHeelBrake,
+      toggleRecall,
+      toggleGameDone,
       importProgressState,
       patchState,
       celebrationBadge,
