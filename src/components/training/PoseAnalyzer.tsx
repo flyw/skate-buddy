@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Camera,
@@ -6,7 +6,8 @@ import {
   Eye,
   KeyRound,
   Maximize2,
-  MessageSquareHeart,
+  Mic,
+  MicOff,
   Minimize2,
   RefreshCw,
   ShieldAlert,
@@ -23,14 +24,23 @@ import { useCoachVoiceStore } from '../../store/CoachVoiceContext';
 import { useProgressStore } from '../../store/ProgressContext';
 import type { AnimType, L1HotspotId, Locale, StepCheckpoint, WeaknessId } from '../../types/skating';
 import { playPassChime, triggerHaptic } from '../../utils/audio';
+import {
+  CoachInterventionDirector,
+  buildCoachEventPrompt,
+  shouldSendSilentWatchFrame,
+} from '../../utils/aiCoachDirector';
 import { geminiLive } from '../../utils/geminiLive';
 import {
-  evaluateCheckpoint,
   evaluateSkatingPose,
   HoldToPassTracker,
   PoseAngleSmoother,
   type MetricResult,
 } from '../../utils/poseEvaluator';
+import {
+  buildMicroGatesForCheckpoint,
+  evaluateMicroGate,
+  type MicroGate,
+} from '../../utils/poseMicroGates';
 import {
   getOrCreatePoseLandmarker,
   isPoseModelCachedInMemory,
@@ -80,13 +90,13 @@ export function PoseAnalyzer({
   const smootherRef = useRef<PoseAngleSmoother>(new PoseAngleSmoother(0.35));
   const holdTrackerRef = useRef<HoldToPassTracker>(new HoldToPassTracker(1500));
   const targetTrackerRef = useRef<ChildPoseTracker>(new ChildPoseTracker());
+  const directorRef = useRef<CoachInterventionDirector>(new CoachInterventionDirector());
   const latestPosesRef = useRef<NormalizedLandmark[][]>([]);
   const childZoneRef = useRef<'left' | 'center' | 'right'>('center');
   const detectedPoseCountRef = useRef<number>(0);
   const lastUiSyncTsRef = useRef<number>(0);
-  const lastVoiceTsRef = useRef<number>(0);
-  const lastFrameSentTsRef = useRef<number>(0);
-  const lastVisualAskTsRef = useRef<number>(0);
+  const lastSilentFrameTsRef = useRef<number>(0);
+  const setupCompletedRef = useRef<boolean>(false);
   const latestSummaryRef = useRef<string>('');
   const checkpointPassedLockRef = useRef<boolean>(false);
   const unmountedRef = useRef<boolean>(false);
@@ -111,6 +121,9 @@ export function PoseAnalyzer({
   const [showParentRescue, setShowParentRescue] = useState<boolean>(false);
   const [refLayout, setRefLayout] = useState<'pip' | 'split' | 'hidden'>('pip');
   const [detectedPoseCount, setDetectedPoseCount] = useState<number>(0);
+  const [microGateIdx, setMicroGateIdx] = useState<number>(0);
+  const [activeGateMetric, setActiveGateMetric] = useState<string>('--');
+  const [micListening, setMicListening] = useState<boolean>(false);
 
   const [analysis, setAnalysis] = useState<{
     metrics: MetricResult[];
@@ -140,18 +153,28 @@ export function PoseAnalyzer({
   const onCheckpointPassedRef = useRef(onCheckpointPassed);
   onCheckpointPassedRef.current = onCheckpointPassed;
 
-  // Reset hold tracker & rescue timer whenever checkpoint changes
+  const microGates = useMemo(
+    () =>
+      activeCheckpoint
+        ? buildMicroGatesForCheckpoint(activeCheckpoint, locale, setupCompletedRef.current)
+        : [],
+    // Rebuild only when checkpoint identity or locale changes so mid-checkpoint setup completion doesn't shift indices
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeCheckpoint?.id, locale]
+  );
+  const activeMicroGate = microGates[microGateIdx] ?? null;
+  const microGatesRef = useRef<MicroGate[]>(microGates);
+  microGatesRef.current = microGates;
+  const microGateIdxRef = useRef<number>(microGateIdx);
+  microGateIdxRef.current = microGateIdx;
+  const activeMicroGateRef = useRef<MicroGate | null>(activeMicroGate);
+  activeMicroGateRef.current = activeMicroGate;
+
+  // Reset micro-gate index & rescue timer whenever checkpoint changes
   useEffect(() => {
     checkpointPassedLockRef.current = false;
-    const reqMs = Math.round((activeCheckpoint?.holdSeconds ?? 1.5) * 1000);
-    holdTrackerRef.current = new HoldToPassTracker(reqMs);
-    setHoldProgress(0);
+    setMicroGateIdx(0);
     setShowParentRescue(false);
-    setCheckpointHint(activeCheckpoint?.voiceIntro || '');
-
-    if (status === 'ready' && activeCheckpoint && voiceEnabledRef.current && aiVoiceOnRef.current) {
-      speakCoachLine(activeCheckpoint.voiceIntro, true);
-    }
 
     if (status !== 'ready' || !activeCheckpoint) return;
     const timer = window.setTimeout(() => {
@@ -160,6 +183,35 @@ export function PoseAnalyzer({
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCheckpoint?.id, status]);
+
+  // Subscribe to Gemini Live speaking state so director enforces post-speech digestion cooldown
+  useEffect(() => {
+    return geminiLive.subscribeSpeaking((speaking) => {
+      directorRef.current.onSpeakingStateChange(speaking, performance.now());
+    });
+  }, []);
+
+  // Reset hold tracker & speak 1-sentence intro whenever the active micro-gate changes
+  useEffect(() => {
+    const gate = microGates[microGateIdx] ?? null;
+    const reqMs = Math.round((gate?.holdSeconds ?? activeCheckpoint?.holdSeconds ?? 1.5) * 1000);
+    holdTrackerRef.current = new HoldToPassTracker(reqMs);
+    directorRef.current.resetForGate(performance.now());
+    setHoldProgress(0);
+    setActiveGateMetric('--');
+    setCheckpointHint(gate?.title || activeCheckpoint?.voiceIntro || '');
+
+    if (
+      status === 'ready' &&
+      gate &&
+      voiceEnabledRef.current &&
+      aiVoiceOnRef.current &&
+      (!geminiLive.isConnected() || microGateIdx === 0)
+    ) {
+      speakCoachLine(gate.voiceIntro, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCheckpoint?.id, microGateIdx, status]);
 
   const flushSessionSummary = useCallback(() => {
     const stats = sessionStatsRef.current;
@@ -193,6 +245,8 @@ export function PoseAnalyzer({
       streamRef.current.getTracks().forEach((tr) => tr.stop());
       streamRef.current = null;
     }
+    geminiLive.stopMicInput(false);
+    setMicListening(false);
     drawingUtilsRef.current = null;
     flushSessionSummary();
     void releaseWakeLock();
@@ -204,46 +258,48 @@ export function PoseAnalyzer({
       captureCanvasRef.current = document.createElement('canvas');
     }
     const off = captureCanvasRef.current;
-    const targetW = 384;
-    const ratio = vid.videoHeight > 0 ? vid.videoHeight / vid.videoWidth : 0.75;
-    off.width = targetW;
-    off.height = Math.round(targetW * ratio);
+    const srcW = vid.videoWidth > 0 ? vid.videoWidth : 640;
+    const srcH = vid.videoHeight > 0 ? vid.videoHeight : 480;
+    const maxDim = 768;
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    off.width = Math.max(1, Math.round(srcW * scale));
+    off.height = Math.max(1, Math.round(srcH * scale));
     const octx = off.getContext('2d');
     if (!octx) return false;
     octx.drawImage(vid, 0, 0, off.width, off.height);
-    const dataUrl = off.toDataURL('image/jpeg', 0.55);
+    const dataUrl = off.toDataURL('image/jpeg', 0.78);
     const base64 = dataUrl.split(',')[1];
     if (!base64) return false;
     return geminiLive.sendVideoFrame(base64);
   }, []);
 
-  const buildDualRoleGeminiPrompt = useCallback((cpTitle: string) => {
-    const zone = childZoneRef.current;
-    const multiPerson = detectedPoseCountRef.current > 1;
-    if (localeRef.current === 'en') {
-      const zoneText = zone === 'left' ? 'on the left' : zone === 'right' ? 'on the right' : 'in the center';
-      return multiPerson
-        ? `Lesson: ${currentLessonRef.current.title}. Checkpoint: ${cpTitle}. The 5-year-old child (learner) is ${zoneText} of the frame and the MediaPipe metrics (${latestSummaryRef.current}) are measured ONLY on the child; the adult nearby is Dad spotting. Give 1 encouraging tip for the child's posture and 1 tip for Dad's spotting position/hands.`
-        : `Lesson: ${currentLessonRef.current.title}. Checkpoint: ${cpTitle}. MediaPipe (child): ${latestSummaryRef.current}. Look at the live frame and give 1–2 encouraging sentences guiding both child and parent.`;
+  const toggleParentMic = useCallback(async () => {
+    if (!geminiLive.isConnected()) return;
+    triggerHaptic(12);
+    if (micListening) {
+      geminiLive.stopMicInput(true);
+      setMicListening(false);
+    } else {
+      const ok = await geminiLive.startMicInput();
+      setMicListening(ok);
     }
-    const zoneZh = zone === 'left' ? '画面左侧' : zone === 'right' ? '画面右侧' : '画面中间';
-    return multiPerson
-      ? `当前课程：${currentLessonRef.current.title}，当前步骤：${cpTitle}。画面中位于${zoneZh}的 5 岁小朋友是学习者（以下 MediaPipe 角度仅针对小朋友测量：${latestSummaryRef.current}），旁边的成年人是协助保护的爸爸。请同时用 1 句指导小朋友调整动作 + 1 句提醒爸爸如何安全辅助站位或手势。`
-      : `当前课程：${currentLessonRef.current.title}，当前步骤：${cpTitle}。MediaPipe 实时检测：${latestSummaryRef.current}。请结合刚才的实时画面，用 1 到 2 句话同时指导宝贝和家长现在该怎么调整，语气鼓励为主。`;
-  }, []);
-
-  const requestVisualFeedbackNow = useCallback(() => {
-    const vid = videoRef.current;
-    if (!vid || !geminiLive.isConnected()) return;
-    triggerHaptic(10);
-    captureAndSendFrame(vid);
-    const cpTitle = activeCheckpointRef.current?.title || (localeRef.current === 'en' ? 'stance' : '基础站姿');
-    geminiLive.askVisualFeedback(buildDualRoleGeminiPrompt(cpTitle));
-  }, [captureAndSendFrame, buildDualRoleGeminiPrompt]);
+  }, [micListening]);
 
   const triggerManualCheckpointPass = useCallback(() => {
     const cp = activeCheckpointRef.current;
     if (!cp || checkpointPassedLockRef.current) return;
+    const gate = activeMicroGateRef.current;
+    if (gate && microGateIdxRef.current < microGatesRef.current.length - 1) {
+      if (gate.id === 'parent_spot') {
+        setupCompletedRef.current = true;
+      }
+      playPassChime();
+      triggerHaptic(20);
+      const nextIdx = microGateIdxRef.current + 1;
+      microGateIdxRef.current = nextIdx;
+      setMicroGateIdx(nextIdx);
+      return;
+    }
     checkpointPassedLockRef.current = true;
     playPassChime();
     triggerHaptic(35);
@@ -274,8 +330,8 @@ export function PoseAnalyzer({
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: mode },
-            width: { ideal: 640 },
-            height: { ideal: 480 },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
           },
           audio: false,
         });
@@ -303,14 +359,11 @@ export function PoseAnalyzer({
 
         void requestWakeLock();
         setStatus('ready');
-        if (voiceEnabledRef.current && aiVoiceOnRef.current) {
-          const cp = activeCheckpointRef.current;
+        if (voiceEnabledRef.current && aiVoiceOnRef.current && !activeCheckpointRef.current) {
           speakCoachLine(
-            cp
-              ? cp.voiceIntro
-              : localeRef.current === 'en'
-                ? 'Camera is ready! Keep the skater in frame for live feedback.'
-                : '镜头已开启！把宝贝拍进画面里，我来实时看动作。',
+            localeRef.current === 'en'
+              ? 'Camera is ready! Keep the skater in frame for live feedback.'
+              : '镜头已开启！把宝贝拍进画面里，我来实时看动作。',
             true
           );
         }
@@ -445,28 +498,168 @@ export function PoseAnalyzer({
                     .map((m) => `${m.label}:${m.value}(${m.hint})`)
                     .join(', ')}. ${evaluated.summary}`;
 
-                  // Evaluate active micro-step checkpoint
+                  // 1. Silent 0.5 FPS background visual stream so Gemini always sees recent motion context
+                  if (
+                    geminiLive.isConnected() &&
+                    shouldSendSilentWatchFrame(now, lastSilentFrameTsRef.current)
+                  ) {
+                    lastSilentFrameTsRef.current = now;
+                    captureAndSendFrame(vid);
+                  }
+
+                  // 2. Evaluate active micro-gate sequentially + AI-Native intervention timing
                   const cp = activeCheckpointRef.current;
+                  const activeGate = activeMicroGateRef.current;
                   let nextProgress = 0;
                   let cpHint = evaluated.summary;
-                  if (cp && !checkpointPassedLockRef.current) {
-                    const cpRes = evaluateCheckpoint(
-                      cp.ruleId,
-                      lm,
-                      localeRef.current,
-                      smootherRef.current
-                    );
-                    cpHint = cpRes.hint;
-                    const tracked = holdTrackerRef.current.update(cpRes.matched, now);
+                  let gateMetric = '--';
+                  if (cp && activeGate && !checkpointPassedLockRef.current) {
+                    const gateRes = evaluateMicroGate(activeGate, {
+                      landmarks: lm,
+                      evalResult: evaluated,
+                      detectedPoseCount: result.landmarks.length,
+                      locale: localeRef.current,
+                      smoother: smootherRef.current,
+                    });
+                    cpHint = gateRes.hint;
+                    gateMetric = gateRes.metricValue ?? '--';
+                    const tracked = holdTrackerRef.current.update(gateRes.matched, now);
                     nextProgress = tracked.progress;
+
                     if (tracked.passed) {
-                      checkpointPassedLockRef.current = true;
-                      playPassChime();
-                      triggerHaptic(35);
-                      if (voiceEnabledRef.current && aiVoiceOnRef.current) {
-                        speakCoachLine(cp.voicePass, true);
+                      if (activeGate.id === 'parent_spot') {
+                        setupCompletedRef.current = true;
                       }
-                      onCheckpointPassedRef.current?.(cp);
+                      if (microGateIdxRef.current < microGatesRef.current.length - 1) {
+                        playPassChime();
+                        triggerHaptic(20);
+                        const nextIdx = microGateIdxRef.current + 1;
+                        const nextGate = microGatesRef.current[nextIdx] ?? null;
+                        microGateIdxRef.current = nextIdx;
+                        setMicroGateIdx(nextIdx);
+                        if (
+                          voiceEnabledRef.current &&
+                          aiVoiceOnRef.current &&
+                          geminiLive.isConnected()
+                        ) {
+                          captureAndSendFrame(vid);
+                          geminiLive.askVisualFeedback(
+                            buildCoachEventPrompt({
+                              event: 'gate_passed_transition',
+                              locale: localeRef.current,
+                              lessonTitle: currentLessonRef.current.title,
+                              checkpointTitle: cp.title,
+                              childZone: childZoneRef.current,
+                              multiPerson: detectedPoseCountRef.current > 1,
+                              metricsSummary: latestSummaryRef.current,
+                              gate: activeGate,
+                              nextGate,
+                            }),
+                            true
+                          );
+                          directorRef.current.markCoachSpoke(now);
+                        }
+                      } else {
+                        checkpointPassedLockRef.current = true;
+                        playPassChime();
+                        triggerHaptic(35);
+                        if (voiceEnabledRef.current && aiVoiceOnRef.current) {
+                          if (geminiLive.isConnected()) {
+                            captureAndSendFrame(vid);
+                            geminiLive.askVisualFeedback(
+                              buildCoachEventPrompt({
+                                event: 'checkpoint_passed',
+                                locale: localeRef.current,
+                                lessonTitle: currentLessonRef.current.title,
+                                checkpointTitle: cp.title,
+                                childZone: childZoneRef.current,
+                                multiPerson: detectedPoseCountRef.current > 1,
+                                metricsSummary: latestSummaryRef.current,
+                                gate: activeGate,
+                              }),
+                              true
+                            );
+                            directorRef.current.markCoachSpoke(now);
+                          } else {
+                            speakCoachLine(cp.voicePass, true);
+                          }
+                        }
+                        onCheckpointPassedRef.current?.(cp);
+                      }
+                    } else {
+                      const isStandingGate =
+                        activeGate.id === 'knee_bend' ||
+                        activeGate.id === 'torso_lean' ||
+                        activeGate.id === 'arm_balance' ||
+                        activeGate.id === 'core_action';
+                      const intervention = directorRef.current.evaluateFrame({
+                        nowMs: now,
+                        gateId: activeGate.id,
+                        gateMatched: gateRes.matched,
+                        fullBodyVisible: evaluated.fullBodyVisible,
+                        leanDeg: evaluated.leanDeg,
+                        isStandingGate,
+                      });
+
+                      if (
+                        intervention === 'safety_alert' &&
+                        voiceEnabledRef.current &&
+                        aiVoiceOnRef.current
+                      ) {
+                        const hazardReason = !evaluated.fullBodyVisible
+                          ? 'out_of_frame'
+                          : 'backward_lean';
+                        if (geminiLive.isConnected()) {
+                          captureAndSendFrame(vid);
+                          geminiLive.askVisualFeedback(
+                            buildCoachEventPrompt({
+                              event: 'safety_alert',
+                              locale: localeRef.current,
+                              lessonTitle: currentLessonRef.current.title,
+                              checkpointTitle: cp.title,
+                              childZone: childZoneRef.current,
+                              multiPerson: detectedPoseCountRef.current > 1,
+                              metricsSummary: latestSummaryRef.current,
+                              gate: activeGate,
+                              hazardReason,
+                            }),
+                            true
+                          );
+                        } else {
+                          const safetyLine =
+                            hazardReason === 'out_of_frame'
+                              ? localeRef.current === 'en'
+                                ? 'Child stepped out of frame, keep full body inside the view.'
+                                : '宝贝走出镜头了，妈妈稍微跟着拍进全身哦。'
+                              : localeRef.current === 'en'
+                                ? 'Careful leaning back! Dad, gently guide the waist forward.'
+                                : '小心别往后仰！爸爸轻扶腰部往前带一点。';
+                          speakCoachLine(safetyLine, true);
+                        }
+                      } else if (
+                        intervention === 'stuck_coaching' &&
+                        voiceEnabledRef.current &&
+                        aiVoiceOnRef.current
+                      ) {
+                        if (geminiLive.isConnected()) {
+                          captureAndSendFrame(vid);
+                          geminiLive.askVisualFeedback(
+                            buildCoachEventPrompt({
+                              event: 'stuck_coaching',
+                              locale: localeRef.current,
+                              lessonTitle: currentLessonRef.current.title,
+                              checkpointTitle: cp.title,
+                              childZone: childZoneRef.current,
+                              multiPerson: detectedPoseCountRef.current > 1,
+                              metricsSummary: latestSummaryRef.current,
+                              gate: activeGate,
+                            }),
+                            false
+                          );
+                        } else {
+                          speakCoachLine(activeGate.voiceFix, false);
+                        }
+                      }
                     }
                   }
 
@@ -481,34 +674,7 @@ export function PoseAnalyzer({
                     });
                     setHoldProgress(nextProgress);
                     setCheckpointHint(cpHint);
-                  }
-
-                  if (geminiLive.isConnected() && now - lastFrameSentTsRef.current > 2500) {
-                    lastFrameSentTsRef.current = now;
-                    captureAndSendFrame(vid);
-                  }
-
-                  if (voiceEnabledRef.current && aiVoiceOnRef.current) {
-                    if (
-                      geminiLive.isConnected() &&
-                      now - lastVisualAskTsRef.current > 11000
-                    ) {
-                      lastVisualAskTsRef.current = now;
-                      lastVoiceTsRef.current = now;
-                      const cpTitle =
-                        cp?.title || (localeRef.current === 'en' ? 'stance' : '基础站姿');
-                      geminiLive.askVisualFeedback(buildDualRoleGeminiPrompt(cpTitle));
-                    } else if (
-                      !geminiLive.isConnected() &&
-                      (evaluated.voiceTip || cp?.voiceFix) &&
-                      now - lastVoiceTsRef.current > 6500
-                    ) {
-                      lastVoiceTsRef.current = now;
-                      const msg = cp && !evaluated.framingHint ? cp.voiceFix : evaluated.voiceTip;
-                      if (msg) {
-                        speakCoachLine(msg, false);
-                      }
-                    }
+                    setActiveGateMetric(gateMetric);
                   }
                 }
               }
@@ -614,12 +780,34 @@ export function PoseAnalyzer({
             {status === 'ready' && geminiStatus === 'connected' ? (
               <button
                 type="button"
-                onClick={requestVisualFeedbackNow}
-                className="w-8 h-8 rounded-full bg-indigo-500 text-white flex items-center justify-center active:scale-90 transition"
-                aria-label={t.pose.askNow}
-                title={t.pose.askNow}
+                onClick={() => {
+                  void toggleParentMic();
+                }}
+                className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition ${
+                  micListening
+                    ? 'bg-rose-500 text-white animate-pulse'
+                    : 'bg-indigo-500 text-white'
+                }`}
+                aria-label={
+                  micListening
+                    ? locale === 'en'
+                      ? 'Finish asking coach'
+                      : '说完提问'
+                    : locale === 'en'
+                      ? 'Ask AI coach by voice'
+                      : '语音问私教'
+                }
+                title={
+                  micListening
+                    ? locale === 'en'
+                      ? 'Finish asking coach'
+                      : '说完提问'
+                    : locale === 'en'
+                      ? 'Ask AI coach by voice'
+                      : '语音问私教'
+                }
               >
-                <MessageSquareHeart className="w-4 h-4" />
+                {micListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </button>
             ) : (
               <button
@@ -767,6 +955,12 @@ export function PoseAnalyzer({
 
         {status === 'ready' && (
           <div className="absolute top-2.5 right-2.5 z-20 flex flex-col items-end gap-1.5">
+            {geminiStatus === 'connected' && (
+              <div className="px-2.5 py-0.5 rounded-full bg-indigo-500/80 text-white text-[10px] font-bold backdrop-blur-xs flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
+                <span>{locale === 'en' ? 'AI Watching' : 'AI 观察中'}</span>
+              </div>
+            )}
             <div
               className={`px-2.5 py-1 rounded-full text-[11px] font-bold backdrop-blur-xs transition-opacity duration-500 ${
                 fullBodyReady
@@ -860,11 +1054,11 @@ export function PoseAnalyzer({
           </div>
         )}
 
-        {/* Bottom Translucent HUD Overlay (Checkpoint + 3 Metrics) */}
+        {/* Bottom Translucent HUD Overlay (Checkpoint + Sequential Micro-Gate Director) */}
         <div className="absolute bottom-0 inset-x-0 z-20 px-3 pt-6 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-black/92 via-black/75 to-transparent space-y-2">
-          {activeCheckpoint && (
-            <div className="p-2.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/10 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
+          {activeCheckpoint ? (
+            <>
+              <div className="flex items-center justify-between gap-2 px-1">
                 <div className="flex items-center gap-1.5 min-w-0">
                   {checkpoints.length > 1 && (
                     <div className="flex items-center gap-1 shrink-0">
@@ -908,38 +1102,88 @@ export function PoseAnalyzer({
                 </button>
               </div>
 
-              <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+              {microGates.length > 0 && (
                 <div
-                  className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-150"
-                  style={{ width: `${Math.round(holdProgress * 100)}%` }}
-                />
-              </div>
+                  data-testid="micro-gate-strip"
+                  className="flex items-center gap-1 overflow-x-auto no-scrollbar px-0.5"
+                >
+                  {microGates.map((gate, idx) => {
+                    const done = idx < microGateIdx;
+                    const active = idx === microGateIdx;
+                    return (
+                      <div
+                        key={gate.id}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 shrink-0 border transition ${
+                          done
+                            ? 'bg-emerald-500/25 border-emerald-400/40 text-emerald-200'
+                            : active
+                              ? 'bg-cyan-400 text-slate-950 border-cyan-300 shadow-sm'
+                              : 'bg-white/10 border-white/10 text-slate-400'
+                        }`}
+                      >
+                        {done && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-300" />}
+                        <span>{gate.shortLabel}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
-              <div className="text-[11px] text-slate-200 truncate">
-                {status === 'ready'
-                  ? analysis.summary
-                  : checkpointHint || activeCheckpoint.passRule}
-              </div>
+              {activeMicroGate && (
+                <div
+                  data-testid="active-micro-gate"
+                  className="p-2.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
+                          activeMicroGate.role === 'mom'
+                            ? 'bg-violet-400/25 text-violet-200'
+                            : activeMicroGate.role === 'dad'
+                              ? 'bg-amber-400/25 text-amber-200'
+                              : 'bg-cyan-400/25 text-cyan-200'
+                        }`}
+                      >
+                        {activeMicroGate.role === 'mom'
+                          ? locale === 'en'
+                            ? 'Mom'
+                            : '妈妈'
+                          : activeMicroGate.role === 'dad'
+                            ? locale === 'en'
+                              ? 'Dad'
+                              : '爸爸'
+                            : locale === 'en'
+                              ? 'Child'
+                              : '小朋友'}
+                      </span>
+                      <span className="text-xs font-extrabold text-white truncate">
+                        {activeMicroGate.title}
+                      </span>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-lg bg-black/40 text-cyan-300 text-[11px] font-extrabold tabular-nums shrink-0">
+                      {activeGateMetric}
+                    </span>
+                  </div>
+
+                  <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-150"
+                      style={{ width: `${Math.round(holdProgress * 100)}%` }}
+                    />
+                  </div>
+
+                  <div className="text-[11px] text-slate-200 truncate">
+                    {checkpointHint || activeMicroGate.voiceIntro}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="p-2.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/10 text-[11px] text-slate-200 truncate">
+              {analysis.summary}
             </div>
           )}
-
-          <div className="grid grid-cols-3 gap-1.5">
-            {analysis.metrics.map((m) => (
-              <div
-                key={m.label}
-                className={`p-2 rounded-xl border text-center backdrop-blur-md ${
-                  m.status === 'good'
-                    ? 'bg-emerald-500/20 border-emerald-400/30 text-emerald-200'
-                    : m.status === 'bad'
-                      ? 'bg-rose-500/25 border-rose-400/40 text-rose-200'
-                      : 'bg-slate-900/75 border-white/15 text-slate-200'
-                }`}
-              >
-                <div className="text-[10px] opacity-85 truncate">{m.label}</div>
-                <div className="text-xs font-extrabold tabular-nums">{m.value}</div>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
 

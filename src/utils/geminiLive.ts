@@ -587,8 +587,11 @@ class GeminiLiveClient {
     }
   }
 
-  askVisualFeedback(promptText: string): boolean {
+  askVisualFeedback(promptText: string, interrupt = false): boolean {
     if (!this.isConnected() || !this.ws) return false;
+    if (interrupt) {
+      this.stopAudio();
+    }
     try {
       this.ws.send(
         JSON.stringify({
